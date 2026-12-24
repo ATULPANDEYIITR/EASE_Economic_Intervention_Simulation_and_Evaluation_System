@@ -350,7 +350,8 @@ def compare_scenarios(
         raise ScenarioError("Provide between 2 and 8 policy scenarios for comparison.")
     rows: list[dict[str, Any]] = []
     names: set[str] = set()
-    for index, entry in enumerate(entries, start=1):
+    common_seed: int | None = None
+    for entry in entries:
         if not isinstance(entry, Mapping) or set(entry) != {"name", "scenario"}:
             raise ScenarioError("Each comparison entry must contain only name and scenario.")
         name = entry["name"]
@@ -361,6 +362,10 @@ def compare_scenarios(
             raise ScenarioError(f"Duplicate scenario name: {name}.")
         names.add(name)
         scenario = Scenario.from_mapping(entry["scenario"])
+        if common_seed is None:
+            common_seed = scenario.seed
+        elif scenario.seed != common_seed:
+            raise ScenarioError("All comparison scenarios must use the same random seed.")
         result = simulate(scenario)
         impact = result["summary"]["impact"]
         rows.append({
@@ -400,6 +405,7 @@ def compare_scenarios(
     )
     return {
         "schema_version": "1.0",
+        "common_seed": common_seed,
         "results": rows,
         "pareto_frontier": frontier,
         "ranked_by_cost_per_person_lifted": [

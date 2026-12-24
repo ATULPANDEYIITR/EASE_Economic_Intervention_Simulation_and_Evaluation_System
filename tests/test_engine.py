@@ -130,6 +130,13 @@ class SimulationEngineTests(unittest.TestCase):
         with self.assertRaises(ScenarioError):
             compare_scenarios([entry, entry])
 
+    def test_compare_requires_common_seed(self):
+        with self.assertRaisesRegex(ScenarioError, "same random seed"):
+            compare_scenarios([
+                {"name": "A", "scenario": Scenario(replications=50, seed=1).to_dict()},
+                {"name": "B", "scenario": Scenario(replications=50, seed=2).to_dict()},
+            ])
+
     def test_sensitivity_holds_seed_and_returns_ordered_values(self):
         base = Scenario(replications=50).to_dict()
         result = sensitivity_analysis(base, "transfer_per_household", [10_000, 20_000, 30_000])
