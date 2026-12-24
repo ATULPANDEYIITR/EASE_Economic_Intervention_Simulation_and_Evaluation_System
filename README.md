@@ -19,31 +19,31 @@ EASE is a local-first policy analysis application for modelling the distribution
 
 **Requirements:** Python 3.10 or later. The Python application uses only the standard library.
 
-\`\`\`bash
+```bash
 python main.py
-\`\`\`
+```
 
 The default command runs the illustrative scenario and prints a summary.
 
 Launch the browser dashboard:
 
-\`\`\`bash
+```bash
 python main.py serve
-\`\`\`
+```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
 Use a different interface address or port:
 
-\`\`\`bash
+```bash
 python main.py serve --host 127.0.0.1 --port 8080
-\`\`\`
+```
 
-The optional \`.env.example\` documents environment variables; copy them into your shell or deployment environment as needed. The application reads \`EASE_HOST\` and \`EASE_PORT\` when the \`serve\` command is used without explicit flags.
+The optional `.env.example` documents environment variables; copy them into your shell or deployment environment as needed. The application reads `EASE_HOST` and `EASE_PORT` when the `serve` command is used without explicit flags.
 
 ## Run a simulation
 
-\`\`\`bash
+```bash
 python main.py simulate \\
   --population 50000 \\
   --mean-income 180000 \\
@@ -57,13 +57,13 @@ python main.py simulate \\
   --income-volatility 0.05 \\
   --uptake-concentration 80 \\
   --seed 42
-\`\`\`
+```
 
 Print the complete result as JSON:
 
-\`\`\`bash
+```bash
 python main.py simulate --replications 100 --json
-\`\`\`
+```
 
 All monetary values must use the same currency unit and time basis. The dashboard displays the illustrative inputs in Indian rupees (₹); the calculation engine itself is currency-agnostic.
 
@@ -71,18 +71,18 @@ All monetary values must use the same currency unit and time basis. The dashboar
 
 | Parameter | Meaning | Validation |
 |---|---|---|
-| \`population\` | Eligible household count | Integer from 1 to 2,000,000 |
-| \`mean_income\` | Arithmetic mean of annual household income | Greater than 0 |
-| \`income_std_dev\` | Standard deviation of annual household income | 0 or greater |
-| \`poverty_line\` | Annual household poverty threshold | Greater than 0 |
-| \`transfer_per_household\` | Annual transfer paid to each recipient | 0 or greater |
-| \`take_up_rate\` | Expected participating share | 0 to 1 |
-| \`administration_rate\` | Variable administration share of transfer outlay | 0 to 1 |
-| \`fixed_admin_cost\` | Fixed programme administration cost | 0 or greater |
-| \`replications\` | Number of Monte Carlo replications | Integer from 50 to 10,000 |
-| \`income_volatility\` | Standard deviation of the log macro shock | 0 to 0.75 |
-| \`uptake_concentration\` | Beta-distribution concentration; higher means less variation | 2 to 10,000 |
-| \`seed\` | Pseudorandom seed | Integer from 0 to 4,294,967,295 |
+| `population` | Eligible household count | Integer from 1 to 2,000,000 |
+| `mean_income` | Arithmetic mean of annual household income | Greater than 0 |
+| `income_std_dev` | Standard deviation of annual household income | 0 or greater |
+| `poverty_line` | Annual household poverty threshold | Greater than 0 |
+| `transfer_per_household` | Annual transfer paid to each recipient | 0 or greater |
+| `take_up_rate` | Expected participating share | 0 to 1 |
+| `administration_rate` | Variable administration share of transfer outlay | 0 to 1 |
+| `fixed_admin_cost` | Fixed programme administration cost | 0 or greater |
+| `replications` | Number of Monte Carlo replications | Integer from 50 to 10,000 |
+| `income_volatility` | Standard deviation of the log macro shock | 0 to 0.75 |
+| `uptake_concentration` | Beta-distribution concentration; higher means less variation | 2 to 10,000 |
+| `seed` | Pseudorandom seed | Integer from 0 to 4,294,967,295 |
 
 The API accepts the same fields as JSON. It rejects unknown properties, non-finite numbers, invalid ranges, non-UTF-8 payloads, and request bodies larger than 64 KiB.
 
@@ -122,7 +122,7 @@ The 5th and 95th percentiles describe the modelled distribution across the confi
 
 ## Architecture
 
-\`\`\`text
+```text
 Browser dashboard (web/)
         |
         | HTTP / JSON
@@ -140,7 +140,7 @@ Monte Carlo evaluation engine (ease/engine.py)
         +---- CLI output (main.py)
 
 C++17 reference calculator (main.cpp)
-\`\`\`
+```
 
 The Python engine is the primary simulation implementation. The C++17 target is a small deterministic reference calculator for the core poverty calculations; it does not implement the Monte Carlo sampler or HTTP interface.
 
@@ -148,20 +148,20 @@ The Python engine is the primary simulation implementation. The C++17 target is 
 
 ### Health check
 
-\`\`\`http
+```http
 GET /api/health
-\`\`\`
+```
 
 ### Run a simulation
 
-\`\`\`http
+```http
 POST /api/simulate
 Content-Type: application/json
-\`\`\`
+```
 
 Example body:
 
-\`\`\`json
+```json
 {
   "population": 50000,
   "mean_income": 180000,
@@ -176,7 +176,7 @@ Example body:
   "uptake_concentration": 80,
   "seed": 42
 }
-\`\`\`
+```
 
 The response contains the validated scenario, model assumptions, baseline outcomes, intervention outcomes, impact and fiscal metrics, uncertainty summaries, and a bounded sample for visualisation. Invalid input returns HTTP 400 with an actionable error message.
 
@@ -184,56 +184,56 @@ The response contains the validated scenario, model assumptions, baseline outcom
 
 Run Python unit and integration tests:
 
-\`\`\`bash
+```bash
 python -m unittest discover -s tests -v
-\`\`\`
+```
 
 Build and test the C++17 reference executable:
 
-\`\`\`bash
+```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
-\`\`\`
+```
 
 Run the C++ reference calculator:
 
-\`\`\`bash
+```bash
 ./build/ease_cli
-\`\`\`
+```
 
 Run its built-in test:
 
-\`\`\`bash
+```bash
 ./build/ease_cli --self-test
-\`\`\`
+```
 
 ## Container deployment
 
 Build and run the included container:
 
-\`\`\`bash
+```bash
 docker build -t ease:local .
 docker run --rm -p 8000:8000 ease:local
-\`\`\`
+```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The image runs as a non-root user, includes a health check, and has no third-party Python runtime dependencies. No hosted deployment or paid service is required.
 
 ## Security and operational notes
 
-- The HTTP server binds to \`127.0.0.1\` by default. Bind to an externally reachable interface only behind an appropriately configured trusted network or reverse proxy.
+- The HTTP server binds to `127.0.0.1` by default. Bind to an externally reachable interface only behind an appropriately configured trusted network or reverse proxy.
 - The API accepts JSON only and caps request bodies at 64 KiB.
-- Static-file paths are resolved and constrained to the \`web/\` directory.
+- Static-file paths are resolved and constrained to the `web/` directory.
 - Responses include basic browser security headers and a restrictive content security policy.
 - The server does not implement authentication, rate limiting, TLS termination, or multi-user access control. Do not expose it directly to the public internet.
-- Never commit \`.env\` files, credentials, survey data containing personal information, or sensitive administrative records.
+- Never commit `.env` files, credentials, survey data containing personal information, or sensitive administrative records.
 
 ## Troubleshooting
 
 | Symptom | Resolution |
 |---|---|
-| \`python\` is not found | Install Python 3.10+ and ensure it is on \`PATH\`. |
-| Port 8000 is already in use | Run \`python main.py serve --port 8080\`. |
+| `python` is not found | Install Python 3.10+ and ensure it is on `PATH`. |
+| Port 8000 is already in use | Run `python main.py serve --port 8080`. |
 | CMake is missing | Install CMake 3.20+ and a C++17 compiler; Python operation does not require CMake. |
 | Invalid scenario response | Check the parameter ranges and ensure all monetary values use the same annual basis. |
 | Results vary after changing the seed | This is expected; reuse the same input values and seed for reproducibility. |

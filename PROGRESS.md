@@ -4,9 +4,9 @@
 
 ### Completed
 
-- Verified repository \`ATULPANDEYIITR/EASE_Economic_Intervention_Simulation_and_Evaluation_System\`, default branch \`main\`, and connected-account admin/push permissions.
+- Verified repository `ATULPANDEYIITR/EASE_Economic_Intervention_Simulation_and_Evaluation_System`, default branch `main`, and connected-account admin/push permissions.
 - Inspected all five root files, the two-commit history, issues, pull requests, and workflow inventory.
-- Created \`backup-before-agent\` from starting commit \`31c1486666fc3cdc7658aa25b316ffbc608773f9\`.
+- Created `backup-before-agent` from starting commit `31c1486666fc3cdc7658aa25b316ffbc608773f9`.
 - Baseline: Python placeholder ran; C++17 compiled and ran; CMake configured and built; no tests, application logic, UI, or CI existed.
 - Implemented validated scenario inputs and a reproducible Monte Carlo intervention engine.
 - Added a responsive dashboard, JSON health/simulation endpoints, Python CLI, and local server.
@@ -35,6 +35,6 @@
 
 ### Blockers
 
-- Direct \`git clone\` is blocked because the execution environment cannot resolve \`github.com\`.
+- Direct `git clone` is blocked because the execution environment cannot resolve `github.com`.
 - The connected GitHub integration can create branches, blobs, trees, commits, and branch updates, but exposes no tag-object/ref creation method.
 - No hosting provider configuration or deployment credentials are available.

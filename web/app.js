@@ -2,14 +2,14 @@
 
 const INR = new Intl.NumberFormat("en-IN", { style:"currency", currency:"INR", maximumFractionDigits:0 });
 const NUMBER = new Intl.NumberFormat("en-IN", { maximumFractionDigits:0 });
-const PERCENT = value => \`\${Number(value).toFixed(2)}%\`;
+const PERCENT = value => `${Number(value).toFixed(2)}%`;
 const form = document.querySelector("#scenario-form");
 const runButton = document.querySelector("#run-button");
 const message = document.querySelector("#form-message");
 
 function valueOf(formData,name) {
   const value = Number(formData.get(name));
-  if (!Number.isFinite(value)) throw new Error(\`Enter a valid value for \${name.replaceAll("_"," ")}.\`);
+  if (!Number.isFinite(value)) throw new Error(`Enter a valid value for ${name.replaceAll("_"," ")}.`);
   return value;
 }
 function readScenario() {
@@ -54,7 +54,7 @@ function renderPovertyChart(baseline,intervention) {
   for(const bar of bars) {
     const height=(bar.value/maxValue)*chartHeight,y=chartBottom-height;
     svg.append(svgNode("rect",{x:bar.x,y,width:barWidth,height,rx:6,fill:bar.color,opacity:.88}));
-    svg.append(svgNode("text",{x:bar.x+barWidth/2,y:Math.max(13,y-10),"text-anchor":"middle",fill:"#e6effa","font-size":12,"font-weight":700},\`\${bar.value.toFixed(2)}%\`));
+    svg.append(svgNode("text",{x:bar.x+barWidth/2,y:Math.max(13,y-10),"text-anchor":"middle",fill:"#e6effa","font-size":12,"font-weight":700},`${bar.value.toFixed(2)}%`));
     svg.append(svgNode("text",{x:bar.x+barWidth/2,y:225,"text-anchor":"middle",fill:"#a5b4c8","font-size":10},bar.label));
   }
 }
@@ -66,8 +66,8 @@ function renderRangeChart(stat) {
   svg.append(svgNode("line",{x1:x(stat.p05),y1:48,x2:x(stat.p95),y2:48,stroke:"#5dcba4","stroke-width":8,"stroke-linecap":"round"}));
   svg.append(svgNode("line",{x1:x(stat.median),y1:32,x2:x(stat.median),y2:64,stroke:"#e7f4ee","stroke-width":2}));
   svg.append(svgNode("circle",{cx:x(stat.median),cy:48,r:5,fill:"#dff8ec",stroke:"#193e35","stroke-width":2}));
-  svg.append(svgNode("text",{x:x(stat.p05),y:82,"text-anchor":"middle",fill:"#8ea1b8","font-size":9},\`\${stat.p05.toFixed(2)} pp\`));
-  svg.append(svgNode("text",{x:x(stat.p95),y:82,"text-anchor":"middle",fill:"#8ea1b8","font-size":9},\`\${stat.p95.toFixed(2)} pp\`));
+  svg.append(svgNode("text",{x:x(stat.p05),y:82,"text-anchor":"middle",fill:"#8ea1b8","font-size":9},`${stat.p05.toFixed(2)} pp`));
+  svg.append(svgNode("text",{x:x(stat.p95),y:82,"text-anchor":"middle",fill:"#8ea1b8","font-size":9},`${stat.p95.toFixed(2)} pp`));
   svg.append(svgNode("text",{x:x(stat.median),y:19,"text-anchor":"middle",fill:"#dce9f7","font-size":9},"Median"));
 }
 function renderResults(result) {
@@ -77,21 +77,21 @@ function renderResults(result) {
   const reduction=summary.impact.poverty_reduction_pp.mean;
   setText("kpi-baseline",PERCENT(baseline));
   setText("kpi-post",PERCENT(intervention));
-  setText("kpi-impact",\`\${reduction.toFixed(2)} pp\`);
+  setText("kpi-impact",`${reduction.toFixed(2)} pp`);
   setText("kpi-cost",formatMoney(summary.impact.public_cost.mean));
-  setText("range-median",\`\${summary.impact.poverty_reduction_pp.median.toFixed(2)} pp\`);
+  setText("range-median",`${summary.impact.poverty_reduction_pp.median.toFixed(2)} pp`);
   setText("people-lifted",formatCount(summary.impact.people_lifted.mean));
   setText("cost-efficiency",summary.efficiency.cost_per_inr_poverty_gap_closed==null
-    ? "Not measurable" : \`\${summary.efficiency.cost_per_inr_poverty_gap_closed.toFixed(2)} : 1\`);
+    ? "Not measurable" : `${summary.efficiency.cost_per_inr_poverty_gap_closed.toFixed(2)} : 1`);
   setText("take-up",PERCENT(summary.impact.take_up_rate_pct.mean));
-  setText("run-badge",\`\${result.metadata.replications.toLocaleString("en-IN")} RUNS · COMPLETE\`);
+  setText("run-badge",`${result.metadata.replications.toLocaleString("en-IN")} RUNS · COMPLETE`);
   document.getElementById("run-badge").classList.add("complete");
   renderPovertyChart(baseline,intervention);
   renderRangeChart(summary.impact.poverty_reduction_pp);
   const uncertainty=summary.impact.poverty_reduction_pp;
-  setText("chart-insight",\`The model estimates a \${reduction.toFixed(2)} percentage-point average reduction in poverty headcount. \`+
-    \`The central 90% scenario range is \${uncertainty.p05.toFixed(2)} to \${uncertainty.p95.toFixed(2)} percentage points.\`);
-  message.textContent=\`Simulation complete · seed \${result.metadata.seed} · \${result.metadata.replications.toLocaleString("en-IN")} replications.\`;
+  setText("chart-insight",`The model estimates a ${reduction.toFixed(2)} percentage-point average reduction in poverty headcount. `+
+    `The central 90% scenario range is ${uncertainty.p05.toFixed(2)} to ${uncertainty.p95.toFixed(2)} percentage points.`);
+  message.textContent=`Simulation complete · seed ${result.metadata.seed} · ${result.metadata.replications.toLocaleString("en-IN")} replications.`;
   message.className="form-message success";
 }
 async function runSimulation(event) {

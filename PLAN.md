@@ -7,7 +7,7 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 ## Definition of done
 
 - [x] Confirm repository identity, default branch, and push permissions.
-- [x] Preserve the starting commit in a \`backup-before-agent\` branch.
+- [x] Preserve the starting commit in a `backup-before-agent` branch.
 - [x] Inspect all existing files, commit history, issues, pull requests, and CI configuration.
 - [x] Record baseline behavior and missing capabilities.
 - [x] Implement explicit scenario models and strict input validation.
@@ -18,9 +18,9 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [x] Preserve a C++17 reference calculation and add a native self-test.
 - [x] Add Python unit tests and HTTP integration tests.
 - [x] Add continuous integration for Python, C++, and repository hygiene.
-- [x] Update README, CHANGELOG, \`.env.example\`, and \`.gitignore\`.
-- [ ] Create and push the requested \`backup-before-agent\` Git tag (the available GitHub write integration exposes branch and commit operations, but no tag creation operation).
-- [ ] Run clean-clone verification from the README (the execution environment cannot resolve \`github.com\`; verify the exact pushed tree and run tests from a reconstructed working tree instead).
+- [x] Update README, CHANGELOG, `.env.example`, and `.gitignore`.
+- [ ] Create and push the requested `backup-before-agent` Git tag (the available GitHub write integration exposes branch and commit operations, but no tag creation operation).
+- [ ] Run clean-clone verification from the README (the execution environment cannot resolve `github.com`; verify the exact pushed tree and run tests from a reconstructed working tree instead).
 - [ ] Confirm GitHub Actions completes successfully on the pushed commit.
 - [ ] Create a release tag only after CI is green and all release requirements are met.
 
