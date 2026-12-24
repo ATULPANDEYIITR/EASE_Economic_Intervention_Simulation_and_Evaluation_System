@@ -21,6 +21,8 @@ EASE is a local-first policy analysis application for modelling the distribution
 
 ## Quick start
 
+Check the application version with `python main.py --version`.
+
 **Requirements:** Python 3.10 or later. The Python application uses only the standard library.
 
 ```bash
@@ -48,18 +50,18 @@ The optional `.env.example` documents environment variables; copy them into your
 ## Run a simulation
 
 ```bash
-python main.py simulate \\
-  --population 50000 \\
-  --mean-income 180000 \\
-  --income-std-dev 90000 \\
-  --poverty-line 120000 \\
-  --transfer 24000 \\
-  --take-up-rate 0.8 \\
-  --administration-rate 0.08 \\
-  --fixed-admin-cost 500000 \\
-  --replications 1000 \\
-  --income-volatility 0.05 \\
-  --uptake-concentration 80 \\
+python main.py simulate \
+  --population 50000 \
+  --mean-income 180000 \
+  --income-std-dev 90000 \
+  --poverty-line 120000 \
+  --transfer 24000 \
+  --take-up-rate 0.8 \
+  --administration-rate 0.08 \
+  --fixed-admin-cost 500000 \
+  --replications 1000 \
+  --income-volatility 0.05 \
+  --uptake-concentration 80 \
   --seed 42
 ```
 
@@ -201,7 +203,7 @@ The response contains the validated scenario, model assumptions, baseline outcom
 
 ## Advanced policy analysis
 
-Compare policy designs through the dashboard or API. The comparison endpoint accepts 2 to 8 named scenarios and returns modelled mean outcomes, cost per person lifted, and the non-dominated cost-impact Pareto frontier.
+Compare policy designs through the dashboard or API. The comparison endpoint accepts 2 to 8 named scenarios, requires a common random seed, and returns modelled mean outcomes, cost per person lifted, and the non-dominated cost-impact Pareto frontier.
 
 Run a transfer sensitivity sweep while holding the other assumptions and random seed constant:
 
