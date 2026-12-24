@@ -22,6 +22,17 @@
 - Final GitHub Actions run `51500769518` passed all 7 jobs on `main` commit `7ffcf9f310be0f62026b8cdef109c0c35522a90f`: Python 3.10/3.11/3.12/3.13, C++17 build/CTest, repository hygiene/JavaScript syntax, and container build/health. Run URL: https://github.com/ATULPANDEYIITR/EASE_Economic_Intervention_Simulation_and_Evaluation_System/actions/runs/51500769518.
 - Final remote refs verified: `main` is `7ffcf9f310be0f62026b8cdef109c0c35522a90f`; `backup-before-agent` remains the original `31c1486666fc3cdc7658aa25b316ffbc608773f9`.
 
+### EASE v2 work added
+
+- Added `eligible_share` bottom-income eligibility, including a deterministic tie-handling rule for zero-variance incomes.
+- Expanded welfare analysis to FGT(0), FGT(1), and FGT(2) poverty measures.
+- Added policy comparison (2–8 scenarios), Pareto frontier identification, and cost-per-person-lifted ranking.
+- Added one-at-a-time sensitivity analysis for transfer size, take-up, eligibility share, and administration rate (2–12 ascending values; common seed).
+- Exposed `/api/compare` and `/api/sensitivity`; expanded CLI with `compare`, `sensitivity`, and `--version`.
+- Added an advanced dashboard policy lab, transfer-size stress table, policy comparison table, and latest-result JSON export.
+- Added regression tests for zero/above-poverty-line transfers, targeted equal-income populations, FGT metrics, comparison, sensitivity, API validation, and eligibility bounds.
+- Bumped application and CMake version to 2.0.0.
+
 ### Decisions
 
 - Use Python standard library only to avoid runtime dependency and installation risk.
@@ -45,3 +56,4 @@
 - The connected GitHub integration can create branches, blobs, trees, commits, and branch updates, but exposes no tag-object/ref creation method.
 - Vercel project discovery returned a 403 for the connected team scope; no existing project configuration could be inspected. No new project or paid resource was created.
 - No live hosting target was available, so deployment is prepared in Docker but not live.
+- EASE v2 CI is running on the latest commits; final pass/fail state must be read from the current head's workflow run.

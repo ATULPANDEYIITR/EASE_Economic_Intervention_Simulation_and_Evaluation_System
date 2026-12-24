@@ -24,6 +24,17 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [x] Confirm GitHub Actions completes successfully on final `main` commit `7ffcf9f310be0f62026b8cdef109c0c35522a90f` (7/7 jobs passed).
 - [ ] Create a release tag only after CI is green and all release requirements are met.
 
+## EASE v2 advanced development
+
+- [x] Add bottom-income eligibility with explicit perfect-ranking assumption.
+- [x] Add FGT(2) poverty severity alongside headcount and poverty gap.
+- [x] Add multi-scenario comparison and a cost-impact Pareto frontier.
+- [x] Add bounded one-at-a-time sensitivity sweeps using a common seed.
+- [x] Expose comparison and sensitivity through HTTP API and CLI.
+- [x] Add dashboard controls and JSON export for single-run results.
+- [x] Add validation, model, API, targeting, and boundary regression tests.
+- [ ] Confirm the latest v2 CI run completes successfully on the final documentation commit.
+
 ## Prioritized milestones
 
 1. **Preservation and baseline:** retain the initial commit, inventory repository contents, and document baseline smoke checks.
