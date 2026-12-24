@@ -1,4 +1,4 @@
-"""Input models and validation for the EASE simulation engine."""
+"""Input models and validation for EASE policy scenarios."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ from typing import Any, Mapping
 
 
 class ScenarioError(ValueError):
-    """Raised when a simulation scenario is invalid."""
+    """Raised when a policy scenario or analysis request is invalid."""
 
 
 @dataclass(frozen=True, slots=True)
 class Scenario:
-    """A fully specified annual household-level transfer policy scenario."""
+    """Annual household-level transfer policy with optional bottom-income targeting."""
 
     population: int = 50_000
     mean_income: float = 180_000.0
@@ -21,6 +21,7 @@ class Scenario:
     poverty_line: float = 120_000.0
     transfer_per_household: float = 24_000.0
     take_up_rate: float = 0.80
+    eligible_share: float = 1.0
     administration_rate: float = 0.08
     fixed_admin_cost: float = 500_000.0
     replications: int = 1_000
@@ -30,7 +31,6 @@ class Scenario:
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, Any]) -> "Scenario":
-        """Build a validated scenario from JSON-like input."""
         if not isinstance(values, Mapping):
             raise ScenarioError("Scenario must be a JSON object.")
         allowed = {field.name for field in fields(cls)}
@@ -45,7 +45,6 @@ class Scenario:
         return scenario
 
     def validate(self) -> None:
-        """Validate ranges and reject booleans/non-finite numeric values."""
         integer_fields = {
             "population": (1, 2_000_000),
             "replications": (50, 10_000),
@@ -67,6 +66,7 @@ class Scenario:
             "poverty_line": (0.01, 1_000_000_000_000.0),
             "transfer_per_household": (0.0, 1_000_000_000_000.0),
             "take_up_rate": (0.0, 1.0),
+            "eligible_share": (0.0, 1.0),
             "administration_rate": (0.0, 1.0),
             "fixed_admin_cost": (0.0, 1_000_000_000_000_000.0),
             "income_volatility": (0.0, 0.75),
@@ -85,5 +85,4 @@ class Scenario:
                 )
 
     def to_dict(self) -> dict[str, int | float]:
-        """Return a JSON-serializable copy of the scenario."""
         return asdict(self)
