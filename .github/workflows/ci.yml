@@ -49,6 +49,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Validate dashboard JavaScript syntax
+        run: node --check web/app.js
       - name: Reject committed local secrets
         shell: bash
         run: |
@@ -57,3 +59,33 @@ jobs:
             echo "Potential secret-bearing file found."
             exit 1
           fi
+
+  container:
+    name: Container build and health check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Build container image
+        run: docker build --pull --tag ease:ci .
+      - name: Start container and verify health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --detach --name ease-ci --publish 8000:8000 ease:ci
+          cleanup() {
+            docker logs ease-ci || true
+            docker rm --force ease-ci >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health \
+              | python -c "import json,sys; assert json.load(sys.stdin)['status'] == 'ok'"; then
+              echo "Container health endpoint is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Container health endpoint did not become ready."
+          exit 1
