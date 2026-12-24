@@ -26,10 +26,10 @@
     <main class="main-content">
       <header class="topbar">
         <div class="breadcrumbs"><span>Workspace</span><span class="crumb-divider">/</span><strong>Intervention evaluation</strong></div>
-        <div class="topbar-right"><span class="live-indicator"></span><span>ENGINE READY</span><span class="version-tag">v1.0.0</span></div>
+        <div class="topbar-right"><span class="live-indicator"></span><span>ENGINE READY</span><span class="version-tag">v2.0.0</span></div>
       </header>
       <section class="page-heading" id="overview">
-        <div><div class="eyebrow">ECONOMIC POLICY LAB <span class="eyebrow-line"></span></div><h1>Intervention <span>simulation</span></h1><p class="page-subtitle">Model the distributional impact, fiscal exposure, and uncertainty of a household transfer programme.</p></div>
+        <div><div class="eyebrow">ECONOMIC POLICY LAB <span class="eyebrow-line"></span></div><h1>Intervention <span>simulation</span></h1><p class="page-subtitle">Compare universal and targeted transfers, quantify poverty severity, and stress-test fiscal and welfare outcomes.</p></div>
         <div class="heading-meta"><span class="meta-label">MODEL TYPE</span><strong>Monte Carlo · Lognormal</strong><span class="meta-sub">Seeded and reproducible</span></div>
       </section>
       <section class="kpi-grid" aria-label="Simulation key performance indicators" aria-live="polite">
@@ -54,11 +54,13 @@
           <div class="mini-stat"><span>Households lifted above poverty line</span><strong id="people-lifted">—</strong></div>
           <div class="mini-stat"><span>Cost per ₹1 poverty-gap reduction</span><strong id="cost-efficiency">—</strong></div>
           <div class="mini-stat"><span>Average programme take-up</span><strong id="take-up">—</strong></div>
+          <div class="mini-stat"><span>Poverty severity reduction · FGT(2)</span><strong id="severity-reduction">—</strong></div>
+          <div class="mini-stat"><span>Participating poor coverage</span><strong id="poor-coverage">—</strong></div>
         </section>
       </section>
       <section class="bottom-grid">
         <section class="panel scenario-panel" id="scenario" aria-labelledby="scenario-title">
-          <div class="panel-heading"><div><div class="panel-kicker">MODEL INPUTS</div><h2 id="scenario-title">Scenario design</h2><p class="panel-description">Adjust assumptions to evaluate a different programme design.</p></div><span class="input-count">12 PARAMETERS</span></div>
+          <div class="panel-heading"><div><div class="panel-kicker">MODEL INPUTS</div><h2 id="scenario-title">Scenario design</h2><p class="panel-description">Adjust assumptions to evaluate a different programme design.</p></div><span class="input-count">13 PARAMETERS</span></div>
           <form id="scenario-form">
             <div class="form-section-title"><span>01</span> Population &amp; income</div>
             <div class="input-grid">
@@ -71,6 +73,7 @@
             <div class="input-grid">
               <label class="field"><span>Annual transfer per household (₹)</span><input name="transfer_per_household" type="number" min="0" step="500" value="24000" required><small>Amount received by participating households</small></label>
               <label class="field"><span>Expected take-up rate (%)</span><input name="take_up_rate" type="number" min="0" max="100" step="1" value="80" required><small>Expected share of eligible households</small></label>
+              <label class="field"><span>Eligible income share (%)</span><input name="eligible_share" type="number" min="0" max="100" step="1" value="100" required><small>Bottom-income group; 100% means universal eligibility</small></label>
               <label class="field"><span>Administration rate (%)</span><input name="administration_rate" type="number" min="0" max="100" step="0.5" value="8" required><small>Applied to transfer outlay</small></label>
               <label class="field"><span>Fixed administration cost (₹)</span><input name="fixed_admin_cost" type="number" min="0" step="10000" value="500000" required><small>Setup and fixed operating costs</small></label>
             </div>
@@ -90,9 +93,35 @@
           <div class="method-step"><span class="step-number">01</span><div><strong>Income distribution</strong><p>Household annual income follows a lognormal distribution defined by its arithmetic mean and standard deviation.</p></div></div>
           <div class="method-step"><span class="step-number">02</span><div><strong>Economic uncertainty</strong><p>Each replication applies a mean-preserving lognormal macro shock to the income distribution.</p></div></div>
           <div class="method-step"><span class="step-number">03</span><div><strong>Programme delivery</strong><p>Take-up varies across replications. Participating households receive the configured annual transfer.</p></div></div>
-          <div class="method-step"><span class="step-number">04</span><div><strong>Fiscal and welfare outcomes</strong><p>Expected poverty headcount, poverty gap, transfer outlay, and administration costs are calculated for each run.</p></div></div>
+          <div class="method-step"><span class="step-number">04</span><div><strong>Fiscal and welfare outcomes</strong><p>Expected poverty headcount, poverty gap, poverty severity, transfer outlay, and administration costs are calculated for each run.</p></div></div>
+          <div class="method-step"><span class="step-number">05</span><div><strong>Targeting and coverage</strong><p>Eligibility can be universal or restricted to the lowest-income share. The analytical model assumes perfect income ranking.</p></div></div>
+          <div class="method-step"><span class="step-number">06</span><div><strong>Policy portfolio analysis</strong><p>Compare policy designs, identify cost-impact efficient options, and examine one-parameter sensitivity under a common random seed.</p></div></div>
           <div class="method-note"><strong>Important interpretation note</strong><p>The model is a transparent scenario calculator. It does not identify causal effects, model household behaviour, or replace evaluation with representative microdata.</p></div>
         </aside>
+      </section>
+
+      <section class="panel advanced-panel" id="advanced-analysis" aria-labelledby="advanced-title">
+        <div class="panel-heading">
+          <div><div class="panel-kicker">ADVANCED POLICY LAB</div><h2 id="advanced-title">Compare &amp; stress-test policy designs</h2>
+          <p class="panel-description">Run targeting alternatives and examine how transfer size changes expected welfare and fiscal outcomes.</p></div>
+          <span class="input-count">COMMON-SEED ANALYSIS</span>
+        </div>
+        <div class="advanced-actions">
+          <button class="secondary-button" id="compare-button" type="button">Compare universal vs targeted</button>
+          <button class="primary-button" id="sensitivity-button" type="button">Run transfer sensitivity</button>
+          <button class="secondary-button" id="export-button" type="button" disabled>Export latest result · JSON</button>
+        </div>
+        <p class="form-message" id="advanced-message" role="status" aria-live="polite">Advanced analysis uses the current scenario inputs and the same random seed for fair comparisons.</p>
+        <div class="analysis-output" id="comparison-output" hidden>
+          <div class="analysis-subhead"><div><span class="panel-kicker">COST-IMPACT FRONTIER</span><h3>Policy comparison</h3></div><span class="panel-badge" id="frontier-badge">NOT RUN</span></div>
+          <div class="table-scroll"><table class="analysis-table"><thead><tr><th>Policy design</th><th>Eligible group</th><th>Poverty reduction</th><th>Expected public cost</th><th>Cost / person lifted</th><th>Frontier</th></tr></thead><tbody id="comparison-body"></tbody></table></div>
+          <p class="table-note">A policy is on the Pareto frontier when no other compared design has both lower or equal cost and greater or equal poverty reduction, with at least one strict improvement.</p>
+        </div>
+        <div class="analysis-output" id="sensitivity-output" hidden>
+          <div class="analysis-subhead"><div><span class="panel-kicker">ONE-AT-A-TIME SENSITIVITY</span><h3>Transfer amount stress test</h3></div><span class="panel-badge">COMMON RANDOM SEED</span></div>
+          <div class="table-scroll"><table class="analysis-table"><thead><tr><th>Annual transfer</th><th>Poverty reduction</th><th>FGT(2) reduction</th><th>People lifted</th><th>Expected public cost</th></tr></thead><tbody id="sensitivity-body"></tbody></table></div>
+          <p class="table-note">All other assumptions are held constant. This is a one-parameter sensitivity test, not a forecast or an estimate of causal programme effects.</p>
+        </div>
       </section>
       <footer class="footer"><span>© 2026 EASE · ECONOMIC INTERVENTION SIMULATION &amp; EVALUATION SYSTEM</span><span>LOCAL-FIRST · REPRODUCIBLE · OPEN MODEL</span></footer>
     </main>

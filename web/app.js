@@ -6,6 +6,11 @@ const PERCENT = value => `${Number(value).toFixed(2)}%`;
 const form = document.querySelector("#scenario-form");
 const runButton = document.querySelector("#run-button");
 const message = document.querySelector("#form-message");
+const compareButton = document.querySelector("#compare-button");
+const sensitivityButton = document.querySelector("#sensitivity-button");
+const exportButton = document.querySelector("#export-button");
+const advancedMessage = document.querySelector("#advanced-message");
+let lastResult = null;
 
 function valueOf(formData,name) {
   const value = Number(formData.get(name));
@@ -19,6 +24,7 @@ function readScenario() {
     income_std_dev:valueOf(data,"income_std_dev"), poverty_line:valueOf(data,"poverty_line"),
     transfer_per_household:valueOf(data,"transfer_per_household"),
     take_up_rate:valueOf(data,"take_up_rate")/100,
+    eligible_share:valueOf(data,"eligible_share")/100,
     administration_rate:valueOf(data,"administration_rate")/100,
     fixed_admin_cost:valueOf(data,"fixed_admin_cost"), replications:valueOf(data,"replications"),
     income_volatility:valueOf(data,"income_volatility")/100,
@@ -84,6 +90,9 @@ function renderResults(result) {
   setText("cost-efficiency",summary.efficiency.cost_per_inr_poverty_gap_closed==null
     ? "Not measurable" : `${summary.efficiency.cost_per_inr_poverty_gap_closed.toFixed(2)} : 1`);
   setText("take-up",PERCENT(summary.impact.take_up_rate_pct.mean));
+  setText("severity-reduction",summary.impact.poverty_severity_reduction_pp.mean.toFixed(3)+" pp");
+  setText("poor-coverage",PERCENT(summary.impact.eligible_poor_coverage_pct.mean));
+  exportButton.disabled = false;
   setText("run-badge",`${result.metadata.replications.toLocaleString("en-IN")} RUNS · COMPLETE`);
   document.getElementById("run-badge").classList.add("complete");
   renderPovertyChart(baseline,intervention);
@@ -106,6 +115,7 @@ async function runSimulation(event) {
     });
     const result=await response.json();
     if(!response.ok) throw new Error(result.error || "Simulation request failed.");
+    lastResult = result;
     renderResults(result);
   } catch(error) {
     message.textContent=error instanceof Error ? error.message : "Unable to complete the simulation.";
@@ -119,3 +129,132 @@ async function runSimulation(event) {
 form.addEventListener("submit",runSimulation);
 form.addEventListener("reset",()=>{window.setTimeout(()=>runSimulation(),0);});
 runSimulation();
+
+
+function postAnalysis(path,payload) {
+  return fetch(path,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(payload),
+  }).then(async response=>{
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error || "Analysis request failed.");
+    return data;
+  });
+}
+
+function formatCost(value) {
+  return value==null || !Number.isFinite(value) ? "—" : INR.format(value);
+}
+function appendCell(row,value,emphasis=false) {
+  const cell=document.createElement("td");
+  cell.textContent=String(value);
+  if(emphasis) cell.className="frontier-cell";
+  row.append(cell);
+}
+
+async function runComparison() {
+  compareButton.disabled=true;
+  advancedMessage.textContent="Comparing universal, bottom-40%, and bottom-20% eligibility designs…";
+  advancedMessage.className="form-message";
+  try {
+    const base=readScenario();
+    const variants=[
+      {name:"Universal coverage",eligible_share:1},
+      {name:"Bottom 40% targeting",eligible_share:0.4},
+      {name:"Bottom 20% targeting",eligible_share:0.2},
+    ].map(item=>({
+      name:item.name,
+      scenario:{...base,eligible_share:item.eligible_share},
+    }));
+    const result=await postAnalysis("/api/compare",{scenarios:variants});
+    const frontier=new Set(result.pareto_frontier);
+    const body=document.getElementById("comparison-body");
+    body.replaceChildren();
+    for(const item of result.results) {
+      const row=document.createElement("tr");
+      appendCell(row,item.name);
+      appendCell(row,(item.scenario.eligible_share*100).toFixed(0)+"%");
+      appendCell(row,item.metrics.poverty_reduction_pp.toFixed(2)+" pp");
+      appendCell(row,formatCost(item.metrics.public_cost));
+      appendCell(row,formatCost(item.metrics.cost_per_person_lifted));
+      appendCell(row,frontier.has(item.name)?"Efficient":"—",frontier.has(item.name));
+      body.append(row);
+    }
+    document.getElementById("frontier-badge").textContent=frontier.size+" FRONTIER OPTIONS";
+    document.getElementById("comparison-output").hidden=false;
+    document.getElementById("sensitivity-output").hidden=true;
+    advancedMessage.textContent="Policy comparison complete. The frontier is based on modelled mean cost and mean poverty reduction.";
+    advancedMessage.className="form-message success";
+  } catch(error) {
+    advancedMessage.textContent=error instanceof Error?error.message:"Unable to compare policy designs.";
+    advancedMessage.className="form-message error";
+  } finally {
+    compareButton.disabled=false;
+  }
+}
+
+async function runSensitivity() {
+  sensitivityButton.disabled=true;
+  advancedMessage.textContent="Running transfer-size sensitivity analysis…";
+  advancedMessage.className="form-message";
+  try {
+    const base=readScenario();
+    const center=base.transfer_per_household;
+    let low,high;
+    if(center===0) {
+      low=0;
+      high=5000;
+    } else {
+      low=center*0.5;
+      high=Math.min(1000000000000,center*1.5);
+      if(high-low<4) {
+        low=Math.max(0,center-2);
+        high=Math.min(1000000000000,center+2);
+      }
+    }
+    const values=Array.from({length:5},(_,i)=>low+(high-low)*i/4);
+    const result=await postAnalysis("/api/sensitivity",{
+      scenario:base,
+      parameter:"transfer_per_household",
+      values,
+    });
+    const body=document.getElementById("sensitivity-body");
+    body.replaceChildren();
+    for(const item of result.results) {
+      const row=document.createElement("tr");
+      appendCell(row,formatCost(item.value));
+      appendCell(row,item.poverty_reduction_pp.toFixed(2)+" pp");
+      appendCell(row,item.poverty_severity_reduction_pp.toFixed(3)+" pp");
+      appendCell(row,formatCount(item.people_lifted));
+      appendCell(row,formatCost(item.public_cost));
+      body.append(row);
+    }
+    document.getElementById("sensitivity-output").hidden=false;
+    document.getElementById("comparison-output").hidden=true;
+    advancedMessage.textContent="Sensitivity analysis complete. The random seed and all non-transfer inputs were held constant.";
+    advancedMessage.className="form-message success";
+  } catch(error) {
+    advancedMessage.textContent=error instanceof Error?error.message:"Unable to run sensitivity analysis.";
+    advancedMessage.className="form-message error";
+  } finally {
+    sensitivityButton.disabled=false;
+  }
+}
+
+function exportLatestResult() {
+  if(!lastResult) return;
+  const blob=new Blob([JSON.stringify(lastResult,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement("a");
+  link.href=url;
+  link.download="ease-simulation-seed-"+lastResult.metadata.seed+".json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+compareButton.addEventListener("click",runComparison);
+sensitivityButton.addEventListener("click",runSensitivity);
+exportButton.addEventListener("click",exportLatestResult);
