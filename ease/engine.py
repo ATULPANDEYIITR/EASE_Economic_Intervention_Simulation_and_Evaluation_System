@@ -47,6 +47,8 @@ def _poverty_profile(
     mean: float, std_dev: float, poverty_line: float
 ) -> tuple[float, float, float]:
     """Return FGT(0) headcount, FGT(1) gap, and FGT(2) severity."""
+    if poverty_line <= 0.0:
+        return 0.0, 0.0, 0.0
     probability, first, second = _below_threshold_moments(mean, std_dev, poverty_line)
     line_squared = poverty_line * poverty_line
     gap = (poverty_line * probability - first) / poverty_line

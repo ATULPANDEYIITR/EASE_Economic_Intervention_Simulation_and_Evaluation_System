@@ -37,6 +37,13 @@ class ScenarioValidationTests(unittest.TestCase):
         Scenario.from_mapping({"seed": 0})
         Scenario.from_mapping({"seed": 2**32 - 1})
 
+    def test_eligible_share_is_bounded(self):
+        Scenario.from_mapping({"eligible_share": 0.0})
+        Scenario.from_mapping({"eligible_share": 1.0})
+        for value in (-0.01, 1.01, math.inf, math.nan, True):
+            with self.subTest(value=value), self.assertRaises(ScenarioError):
+                Scenario.from_mapping({"eligible_share": value})
+
     def test_replication_bounds_are_enforced(self):
         for value in (49, 10_001):
             with self.subTest(value=value), self.assertRaises(ScenarioError):

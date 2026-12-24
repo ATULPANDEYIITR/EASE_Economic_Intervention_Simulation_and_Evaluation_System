@@ -52,8 +52,9 @@ class SimulationEngineTests(unittest.TestCase):
         self.assertEqual(_poverty_metrics(80_000, 0, 100_000)[0], 1.0)
         self.assertAlmostEqual(_poverty_metrics(80_000, 0, 100_000)[1], 0.2)
 
-    def test_transfer_above_poverty_line_eliminates_recipient_poverty(self):
+    def test_transfer_equal_to_or_above_poverty_line_eliminates_recipient_poverty(self):
         self.assertEqual(_poverty_metrics(80_000, 20_000, 100_000, 100_000), (0.0, 0.0))
+        self.assertEqual(_poverty_metrics(80_000, 20_000, 100_000, 120_000), (0.0, 0.0))
 
     def test_quantiles_are_ordered(self):
         stats = simulate(self.scenario)["summary"]["impact"]["public_cost"]
