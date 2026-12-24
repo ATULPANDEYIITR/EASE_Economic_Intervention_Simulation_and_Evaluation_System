@@ -1,0 +1,22 @@
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    EASE_HOST=0.0.0.0 \
+    EASE_PORT=8000
+
+WORKDIR /app
+COPY ease/ ./ease/
+COPY web/ ./web/
+COPY main.py ./
+COPY serve.py ./
+
+RUN useradd --create-home --uid 10001 ease \
+    && chown -R ease:ease /app
+
+USER ease
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=2)" || exit 1
+
+CMD ["python", "main.py", "serve", "--host", "0.0.0.0", "--port", "8000"]

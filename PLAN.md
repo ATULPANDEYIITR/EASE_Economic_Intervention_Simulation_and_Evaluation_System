@@ -1,0 +1,43 @@
+# EASE implementation plan
+
+## Purpose
+
+Deliver a reproducible economic intervention scenario engine for comparing a household cash-transfer programme with a no-intervention baseline. Stay within poverty, welfare distribution, programme delivery, and fiscal evaluation.
+
+## Definition of done
+
+- [x] Confirm repository identity, default branch, and push permissions.
+- [x] Preserve the starting commit in a \`backup-before-agent\` branch.
+- [x] Inspect all existing files, commit history, issues, pull requests, and CI configuration.
+- [x] Record baseline behavior and missing capabilities.
+- [x] Implement explicit scenario models and strict input validation.
+- [x] Implement a reproducible Monte Carlo engine with documented assumptions.
+- [x] Calculate baseline/intervention poverty headcount and poverty-gap metrics.
+- [x] Calculate transfer outlay, administration cost, total public cost, and efficiency measures.
+- [x] Provide a browser dashboard and JSON API without third-party runtime dependencies.
+- [x] Preserve a C++17 reference calculation and add a native self-test.
+- [x] Add Python unit tests and HTTP integration tests.
+- [x] Add continuous integration for Python, C++, and repository hygiene.
+- [x] Update README, CHANGELOG, \`.env.example\`, and \`.gitignore\`.
+- [ ] Create and push the requested \`backup-before-agent\` Git tag (the available GitHub write integration exposes branch and commit operations, but no tag creation operation).
+- [ ] Run clean-clone verification from the README (the execution environment cannot resolve \`github.com\`; verify the exact pushed tree and run tests from a reconstructed working tree instead).
+- [ ] Confirm GitHub Actions completes successfully on the pushed commit.
+- [ ] Create a release tag only after CI is green and all release requirements are met.
+
+## Prioritized milestones
+
+1. **Preservation and baseline:** retain the initial commit, inventory repository contents, and document baseline smoke checks.
+2. **Core model:** implement validated scenario inputs and reproducible Monte Carlo outcome calculations.
+3. **Application interface:** provide a responsive dashboard, safe static-file handling, and a bounded JSON endpoint.
+4. **Verification:** add deterministic, validation, edge-case, API, and C++ tests.
+5. **Operations and documentation:** CI, container packaging, environment example, repository hygiene, and complete setup/usage/model documentation.
+6. **Release verification:** verify the pushed commit, clean-checkout reproducibility, CI, and release metadata.
+
+## Explicit assumptions and boundaries
+
+- The Python implementation is the primary engine; C++ remains a deterministic reference calculator.
+- Demonstration values are illustrative INR-denominated annual household amounts.
+- Income is modelled as lognormal, with a shared mean-preserving macro shock per replication.
+- Take-up uncertainty is modelled with a beta distribution.
+- Transfer delivery is additive; behavioural response, causal identification, targeting error, spillovers, and general-equilibrium feedback are outside the current model.
+- A local dashboard is provided. Public hosting is not assumed and no paid infrastructure is introduced.

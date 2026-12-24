@@ -1,1 +1,244 @@
-# EASE_Economic_Intervention_Simulation_and_Evaluation_System
+# EASE — Economic Intervention Simulation and Evaluation System
+
+EASE is a local-first policy analysis application for modelling the distributional and fiscal implications of household cash-transfer interventions. It combines a reproducible Monte Carlo engine, a responsive browser dashboard, a JSON API, a command-line interface, and a C++17 reference calculator.
+
+> **Decision-use boundary:** EASE is a transparent scenario model, not a forecasting system or a causal impact evaluator. Demonstration values are synthetic. Replace them with representative administrative or survey data and validate assumptions before using outputs to inform a public programme.
+
+## What it does
+
+- Models annual household income using a lognormal distribution parameterized by the arithmetic mean and standard deviation.
+- Compares a no-intervention baseline with a transfer programme.
+- Represents implementation take-up uncertainty with a beta distribution.
+- Applies a mean-preserving lognormal economy-wide income shock in each Monte Carlo replication.
+- Estimates poverty headcount and normalized poverty gap before and after transfers.
+- Estimates transfer outlay, variable administration costs, fixed administration costs, and total public cost.
+- Reports means, medians, 5th and 95th percentiles, and reproducible sample outputs.
+- Provides a responsive dashboard, JSON API, Python CLI, unit tests, integration tests, and a C++17 reference implementation.
+
+## Quick start
+
+**Requirements:** Python 3.10 or later. The Python application uses only the standard library.
+
+\`\`\`bash
+python main.py
+\`\`\`
+
+The default command runs the illustrative scenario and prints a summary.
+
+Launch the browser dashboard:
+
+\`\`\`bash
+python main.py serve
+\`\`\`
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
+
+Use a different interface address or port:
+
+\`\`\`bash
+python main.py serve --host 127.0.0.1 --port 8080
+\`\`\`
+
+The optional \`.env.example\` documents environment variables; copy them into your shell or deployment environment as needed. The application reads \`EASE_HOST\` and \`EASE_PORT\` when the \`serve\` command is used without explicit flags.
+
+## Run a simulation
+
+\`\`\`bash
+python main.py simulate \\
+  --population 50000 \\
+  --mean-income 180000 \\
+  --income-std-dev 90000 \\
+  --poverty-line 120000 \\
+  --transfer 24000 \\
+  --take-up-rate 0.8 \\
+  --administration-rate 0.08 \\
+  --fixed-admin-cost 500000 \\
+  --replications 1000 \\
+  --income-volatility 0.05 \\
+  --uptake-concentration 80 \\
+  --seed 42
+\`\`\`
+
+Print the complete result as JSON:
+
+\`\`\`bash
+python main.py simulate --replications 100 --json
+\`\`\`
+
+All monetary values must use the same currency unit and time basis. The dashboard displays the illustrative inputs in Indian rupees (₹); the calculation engine itself is currency-agnostic.
+
+## Configuration reference
+
+| Parameter | Meaning | Validation |
+|---|---|---|
+| \`population\` | Eligible household count | Integer from 1 to 2,000,000 |
+| \`mean_income\` | Arithmetic mean of annual household income | Greater than 0 |
+| \`income_std_dev\` | Standard deviation of annual household income | 0 or greater |
+| \`poverty_line\` | Annual household poverty threshold | Greater than 0 |
+| \`transfer_per_household\` | Annual transfer paid to each recipient | 0 or greater |
+| \`take_up_rate\` | Expected participating share | 0 to 1 |
+| \`administration_rate\` | Variable administration share of transfer outlay | 0 to 1 |
+| \`fixed_admin_cost\` | Fixed programme administration cost | 0 or greater |
+| \`replications\` | Number of Monte Carlo replications | Integer from 50 to 10,000 |
+| \`income_volatility\` | Standard deviation of the log macro shock | 0 to 0.75 |
+| \`uptake_concentration\` | Beta-distribution concentration; higher means less variation | 2 to 10,000 |
+| \`seed\` | Pseudorandom seed | Integer from 0 to 4,294,967,295 |
+
+The API accepts the same fields as JSON. It rejects unknown properties, non-finite numbers, invalid ranges, non-UTF-8 payloads, and request bodies larger than 64 KiB.
+
+## Model and interpretation
+
+### Income distribution
+
+For each scenario replication, annual household income is represented by a lognormal distribution. Given arithmetic mean \(m\) and standard deviation \(s\), the model derives the lognormal parameters:
+
+\[
+\sigma^2 = \ln\left(1 + \frac{s^2}{m^2}\right),
+\qquad
+\mu = \ln(m) - \frac{\sigma^2}{2}.
+\]
+
+The distribution is a practical positive-income approximation. It should be tested against the actual income distribution for the population being studied.
+
+### Intervention and uncertainty
+
+Each replication applies a shared, mean-preserving lognormal income shock. The implementation take-up rate is sampled from a beta distribution whose mean is the configured expected take-up. Participating households receive the configured cash transfer. The model assumes no behavioural response, spillover, displacement, tax response, or general-equilibrium feedback.
+
+Poverty headcount is the share of households below the poverty line. The normalized poverty gap is the expected shortfall from the poverty line divided by that line. The intervention calculation treats the transfer as an additive amount and computes recipient outcomes using the income distribution below the adjusted threshold.
+
+### Fiscal cost and efficiency
+
+- **Transfer outlay:** population × realized take-up share × transfer amount.
+- **Administration cost:** transfer outlay × administration rate + fixed administration cost.
+- **Public cost:** transfer outlay + administration cost.
+- **Poverty-gap reduction:** baseline minus intervention poverty-gap shortfall, multiplied by the poverty line and population.
+- **Cost per ₹1 poverty-gap reduction:** average public cost divided by average aggregate poverty-gap reduction, when the denominator is positive.
+
+The estimate of households lifted above the poverty line is the modelled change in headcount multiplied by the target population. It is an expected aggregate, not a count of identified households.
+
+### Uncertainty ranges
+
+The 5th and 95th percentiles describe the modelled distribution across the configured simulations. They are **not** survey sampling confidence intervals, causal confidence intervals, or a measure of all possible model uncertainty. Parameter uncertainty, targeting errors, household responses, and data-quality risks are not fully represented.
+
+## Architecture
+
+\`\`\`text
+Browser dashboard (web/)
+        |
+        | HTTP / JSON
+        v
+Python standard-library HTTP server (ease/api.py)
+        |
+        v
+Scenario validation (ease/models.py)
+        |
+        v
+Monte Carlo evaluation engine (ease/engine.py)
+        |
+        +---- Summary metrics and percentile ranges
+        |
+        +---- CLI output (main.py)
+
+C++17 reference calculator (main.cpp)
+\`\`\`
+
+The Python engine is the primary simulation implementation. The C++17 target is a small deterministic reference calculator for the core poverty calculations; it does not implement the Monte Carlo sampler or HTTP interface.
+
+## API
+
+### Health check
+
+\`\`\`http
+GET /api/health
+\`\`\`
+
+### Run a simulation
+
+\`\`\`http
+POST /api/simulate
+Content-Type: application/json
+\`\`\`
+
+Example body:
+
+\`\`\`json
+{
+  "population": 50000,
+  "mean_income": 180000,
+  "income_std_dev": 90000,
+  "poverty_line": 120000,
+  "transfer_per_household": 24000,
+  "take_up_rate": 0.8,
+  "administration_rate": 0.08,
+  "fixed_admin_cost": 500000,
+  "replications": 1000,
+  "income_volatility": 0.05,
+  "uptake_concentration": 80,
+  "seed": 42
+}
+\`\`\`
+
+The response contains the validated scenario, model assumptions, baseline outcomes, intervention outcomes, impact and fiscal metrics, uncertainty summaries, and a bounded sample for visualisation. Invalid input returns HTTP 400 with an actionable error message.
+
+## Test and build
+
+Run Python unit and integration tests:
+
+\`\`\`bash
+python -m unittest discover -s tests -v
+\`\`\`
+
+Build and test the C++17 reference executable:
+
+\`\`\`bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+\`\`\`
+
+Run the C++ reference calculator:
+
+\`\`\`bash
+./build/ease_cli
+\`\`\`
+
+Run its built-in test:
+
+\`\`\`bash
+./build/ease_cli --self-test
+\`\`\`
+
+## Container deployment
+
+Build and run the included container:
+
+\`\`\`bash
+docker build -t ease:local .
+docker run --rm -p 8000:8000 ease:local
+\`\`\`
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The image runs as a non-root user, includes a health check, and has no third-party Python runtime dependencies. No hosted deployment or paid service is required.
+
+## Security and operational notes
+
+- The HTTP server binds to \`127.0.0.1\` by default. Bind to an externally reachable interface only behind an appropriately configured trusted network or reverse proxy.
+- The API accepts JSON only and caps request bodies at 64 KiB.
+- Static-file paths are resolved and constrained to the \`web/\` directory.
+- Responses include basic browser security headers and a restrictive content security policy.
+- The server does not implement authentication, rate limiting, TLS termination, or multi-user access control. Do not expose it directly to the public internet.
+- Never commit \`.env\` files, credentials, survey data containing personal information, or sensitive administrative records.
+
+## Troubleshooting
+
+| Symptom | Resolution |
+|---|---|
+| \`python\` is not found | Install Python 3.10+ and ensure it is on \`PATH\`. |
+| Port 8000 is already in use | Run \`python main.py serve --port 8080\`. |
+| CMake is missing | Install CMake 3.20+ and a C++17 compiler; Python operation does not require CMake. |
+| Invalid scenario response | Check the parameter ranges and ensure all monetary values use the same annual basis. |
+| Results vary after changing the seed | This is expected; reuse the same input values and seed for reproducibility. |
+| Results look implausible | Check the income mean, dispersion, poverty line, take-up assumption, and whether the lognormal approximation fits the target population. |
+
+## Project status
+
+See [PLAN.md](PLAN.md), [PROGRESS.md](PROGRESS.md), and [CHANGELOG.md](CHANGELOG.md) for the definition of done, implementation history, and current verification status.
