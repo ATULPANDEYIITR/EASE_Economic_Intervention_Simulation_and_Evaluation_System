@@ -1,0 +1,42 @@
+# Keep credentials and local-only files out of the build context.
+.git/
+.github/
+.env
+.env.*
+!.env.example
+
+# Python and test artifacts
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/
+
+# Native build artifacts
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.a
+
+# Local/editor files and project documentation
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
+README.md
+PLAN.md
+PROGRESS.md
+CHANGELOG.md
