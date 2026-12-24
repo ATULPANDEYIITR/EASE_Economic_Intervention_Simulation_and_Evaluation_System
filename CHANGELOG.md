@@ -2,6 +2,19 @@
 
 All notable changes to EASE are documented here.
 
+## [2.0.0] - 2026-12-24
+
+### Added
+- Bottom-income eligibility targeting, expected eligible/participating households, and coverage of the poor.
+- Foster-Greer-Thorbecke FGT(0), FGT(1), and FGT(2) poverty indices.
+- Multi-scenario policy comparison with a cost-impact Pareto frontier.
+- Bounded one-at-a-time sensitivity analysis with a common random seed.
+- Dashboard policy comparison, transfer sensitivity, and JSON result export.
+- CLI `compare` and `sensitivity` commands plus version reporting.
+
+### Fixed
+- Handle transfer amounts equal to or greater than the poverty line without a zero-threshold division.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

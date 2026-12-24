@@ -10,12 +10,14 @@ EASE is a local-first policy analysis application for modelling the distribution
 
 - Models annual household income using a lognormal distribution parameterized by the arithmetic mean and standard deviation.
 - Compares a no-intervention baseline with a transfer programme.
+- Supports universal eligibility and perfect-ranking bottom-income targeting at a configurable population share.
 - Represents implementation take-up uncertainty with a beta distribution.
 - Applies a mean-preserving lognormal economy-wide income shock in each Monte Carlo replication.
-- Estimates poverty headcount and normalized poverty gap before and after transfers.
+- Estimates the Foster-Greer-Thorbecke poverty indices: FGT(0) headcount, FGT(1) poverty gap, and FGT(2) poverty severity.
 - Estimates transfer outlay, variable administration costs, fixed administration costs, and total public cost.
 - Reports means, medians, 5th and 95th percentiles, and reproducible sample outputs.
 - Provides a responsive dashboard, JSON API, Python CLI, unit tests, integration tests, and a C++17 reference implementation.
+- Compares up to eight policy designs, identifies cost-impact Pareto-efficient options, and runs bounded one-at-a-time sensitivity sweeps.
 
 ## Quick start
 
@@ -78,7 +80,8 @@ All monetary values must use the same currency unit and time basis. The dashboar
 | `income_std_dev` | Standard deviation of annual household income | 0 or greater |
 | `poverty_line` | Annual household poverty threshold | Greater than 0 |
 | `transfer_per_household` | Annual transfer paid to each recipient | 0 or greater |
-| `take_up_rate` | Expected participating share | 0 to 1 |
+| `take_up_rate` | Expected participating share among eligible households | 0 to 1 |
+| `eligible_share` | Share of the lowest-income population eligible for the transfer; 1 means universal eligibility | 0 to 1 |
 | `administration_rate` | Variable administration share of transfer outlay | 0 to 1 |
 | `fixed_admin_cost` | Fixed programme administration cost | 0 or greater |
 | `replications` | Number of Monte Carlo replications | Integer from 50 to 10,000 |
@@ -107,6 +110,12 @@ The distribution is a practical positive-income approximation. It should be test
 Each replication applies a shared, mean-preserving lognormal income shock. The implementation take-up rate is sampled from a beta distribution whose mean is the configured expected take-up. Participating households receive the configured cash transfer. The model assumes no behavioural response, spillover, displacement, tax response, or general-equilibrium feedback.
 
 Poverty headcount is the share of households below the poverty line. The normalized poverty gap is the expected shortfall from the poverty line divided by that line. The intervention calculation treats the transfer as an additive amount and computes recipient outcomes using the income distribution below the adjusted threshold.
+
+### Targeting and poverty severity
+
+The eligibility rule selects the lowest-income `eligible_share` of households from the lognormal distribution. A value of 1.0 is universal eligibility; 0.4 selects the bottom 40% by modelled income rank. The model assumes perfect income ranking and does not estimate administrative exclusion, inclusion, or classification errors. For a zero-variance income distribution, the eligible share is treated as a randomly selected fraction of households tied at the same income.
+
+EASE reports the Foster-Greer-Thorbecke family: FGT(0) is the poverty headcount, FGT(1) is the normalized poverty gap, and FGT(2) is poverty severity (the squared normalized poverty gap). The latter places more weight on deeper poverty. All three are distributional scenario estimates.
 
 ### Fiscal cost and efficiency
 
@@ -180,7 +189,33 @@ Example body:
 }
 ```
 
-The response contains the validated scenario, model assumptions, baseline outcomes, intervention outcomes, impact and fiscal metrics, uncertainty summaries, and a bounded sample for visualisation. Invalid input returns HTTP 400 with an actionable error message.
+The response contains the validated scenario, model assumptions, baseline outcomes, intervention outcomes, FGT indices, impact and fiscal metrics, uncertainty summaries, and a bounded sample for visualisation. Invalid input returns HTTP 400 with an actionable error message.
+
+### Compare policy designs
+
+`POST /api/compare` accepts `{"scenarios":[{"name":"Universal","scenario":{"replications":500}},{"name":"Targeted","scenario":{"eligible_share":0.4,"replications":500}}]}`. The request must contain 2 to 8 uniquely named scenarios.
+
+### Sensitivity analysis
+
+`POST /api/sensitivity` accepts `{"scenario":{"replications":500},"parameter":"transfer_per_household","values":[12000,24000,36000]}`. It returns welfare and fiscal metrics for each value using the same random seed.
+
+## Advanced policy analysis
+
+Compare policy designs through the dashboard or API. The comparison endpoint accepts 2 to 8 named scenarios and returns modelled mean outcomes, cost per person lifted, and the non-dominated cost-impact Pareto frontier.
+
+Run a transfer sensitivity sweep while holding the other assumptions and random seed constant:
+
+```bash
+python main.py sensitivity --parameter transfer_per_household --values 12000,24000,36000 --replications 500
+```
+
+Compare universal and targeted eligibility designs:
+
+```bash
+python main.py compare --eligible-shares 1,0.4,0.2 --replications 500
+```
+
+The sensitivity API permits only `transfer_per_household`, `take_up_rate`, `eligible_share`, and `administration_rate`, with 2 to 12 unique ascending values. These are one-at-a-time stress tests; they do not capture parameter interactions or uncertainty in the assumptions themselves.
 
 ## Test and build
 

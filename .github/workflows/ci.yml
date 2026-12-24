@@ -29,6 +29,10 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Check command-line output
         run: python main.py simulate --replications 50
+      - name: Check policy comparison CLI
+        run: python main.py compare --replications 50
+      - name: Check sensitivity CLI
+        run: python main.py sensitivity --replications 50
 
   cpp:
     name: C++17 build and tests
