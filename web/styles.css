@@ -95,3 +95,25 @@ h1,h2,p { margin-top:0; } h1 { margin:10px 0 7px; font:700 clamp(26px,3vw,36px)/
   .chart-summary { align-items:flex-start; gap:12px; flex-direction:column; }
 }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; } }
+
+
+/* EASE v2 advanced policy lab */
+.advanced-panel { margin-top:15px; }
+.advanced-actions { display:flex; flex-wrap:wrap; gap:9px; margin-top:20px; }
+.advanced-actions button { min-height:38px; }
+.advanced-actions button:disabled { opacity:.55; cursor:wait; }
+.analysis-output { margin-top:22px; padding-top:18px; border-top:1px solid var(--border); }
+.analysis-output[hidden] { display:none; }
+.analysis-subhead { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px; }
+.analysis-subhead h3 { margin:5px 0 0; color:var(--text); font:600 13px Manrope,sans-serif; }
+.table-scroll { width:100%; overflow-x:auto; border:1px solid var(--border); border-radius:8px; }
+.analysis-table { width:100%; min-width:720px; border-collapse:collapse; font-size:9px; text-align:left; }
+.analysis-table th { padding:11px 12px; color:#8fa2ba; background:rgba(6,15,29,.52); font-size:8px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; }
+.analysis-table td { padding:12px; color:#c6d3e3; border-top:1px solid rgba(165,185,215,.08); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.analysis-table tbody tr:hover { background:rgba(165,185,215,.045); }
+.analysis-table .frontier-cell { color:var(--mint); font-weight:700; }
+.table-note { margin:10px 2px 0; color:#8192a9; font-size:8px; line-height:1.65; }
+@media (max-width:760px) {
+  .advanced-actions { display:grid; grid-template-columns:1fr; }
+  .analysis-subhead { align-items:flex-start; flex-direction:column; }
+}
