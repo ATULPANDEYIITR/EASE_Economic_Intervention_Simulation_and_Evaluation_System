@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a2f">
+  <meta name="description" content="EASE models economic interventions, estimates poverty outcomes, and examines public programme costs.">
+  <title>EASE | Economic Intervention Simulation</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <a class="brand" href="/" aria-label="EASE home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="brand-copy"><strong>EASE</strong><small>POLICY INTELLIGENCE</small></span>
+      </a>
+      <div class="sidebar-label">WORKSPACE</div>
+      <a class="nav-item active" href="#overview" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span> Overview</a>
+      <a class="nav-item" href="#scenario"><span class="nav-icon" aria-hidden="true">⌘</span> Scenario design</a>
+      <a class="nav-item" href="#methodology"><span class="nav-icon" aria-hidden="true">◷</span> Model notes</a>
+      <div class="sidebar-bottom"><div class="status-orb"></div><div><strong>Local simulation</strong><small>Data stays in this session</small></div></div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>Workspace</span><span class="crumb-divider">/</span><strong>Intervention evaluation</strong></div>
+        <div class="topbar-right"><span class="live-indicator"></span><span>ENGINE READY</span><span class="version-tag">v1.0.0</span></div>
+      </header>
+      <section class="page-heading" id="overview">
+        <div><div class="eyebrow">ECONOMIC POLICY LAB <span class="eyebrow-line"></span></div><h1>Intervention <span>simulation</span></h1><p class="page-subtitle">Model the distributional impact, fiscal exposure, and uncertainty of a household transfer programme.</p></div>
+        <div class="heading-meta"><span class="meta-label">MODEL TYPE</span><strong>Monte Carlo · Lognormal</strong><span class="meta-sub">Seeded and reproducible</span></div>
+      </section>
+      <section class="kpi-grid" aria-label="Simulation key performance indicators" aria-live="polite">
+        <article class="kpi-card"><div class="kpi-top"><span>BASELINE POVERTY</span><span class="kpi-symbol">01</span></div><div class="kpi-value" id="kpi-baseline">—</div><div class="kpi-foot">Estimated headcount ratio</div></article>
+        <article class="kpi-card accent-card"><div class="kpi-top"><span>POST-INTERVENTION</span><span class="kpi-symbol">02</span></div><div class="kpi-value" id="kpi-post">—</div><div class="kpi-foot">Estimated headcount ratio</div></article>
+        <article class="kpi-card"><div class="kpi-top"><span>POVERTY REDUCTION</span><span class="kpi-symbol">03</span></div><div class="kpi-value positive" id="kpi-impact">—</div><div class="kpi-foot">Percentage-point change</div></article>
+        <article class="kpi-card"><div class="kpi-top"><span>EXPECTED PUBLIC COST</span><span class="kpi-symbol">04</span></div><div class="kpi-value" id="kpi-cost">—</div><div class="kpi-foot">Transfers + administration</div></article>
+      </section>
+      <section class="workspace-grid">
+        <section class="panel results-panel" aria-labelledby="results-title">
+          <div class="panel-heading"><div><div class="panel-kicker">OUTCOME ANALYSIS</div><h2 id="results-title">Distributional impact</h2></div><span class="panel-badge" id="run-badge">AWAITING RUN</span></div>
+          <div class="chart-summary"><div class="chart-legend"><span><i class="legend-dot baseline-dot"></i>Baseline</span><span><i class="legend-dot intervention-dot"></i>With intervention</span></div><span class="chart-unit">POVERTY HEADCOUNT · %</span></div>
+          <div class="chart-wrap"><svg id="poverty-chart" role="img" aria-label="Bar chart comparing baseline and intervention poverty rates" viewBox="0 0 620 250" preserveAspectRatio="xMidYMid meet"><text x="310" y="125" text-anchor="middle" class="chart-placeholder">Run a scenario to see outcomes</text></svg></div>
+          <div class="chart-insight" id="chart-insight" aria-live="polite">Configure the scenario and run the model to calculate outcomes.</div>
+        </section>
+        <section class="panel uncertainty-panel" aria-labelledby="uncertainty-title">
+          <div class="panel-heading"><div><div class="panel-kicker">ROBUSTNESS</div><h2 id="uncertainty-title">Outcome uncertainty</h2></div><span class="info-mark" title="Percentile range across simulated scenarios">i</span></div>
+          <div class="range-metric"><div><span class="range-label">POVERTY REDUCTION</span><strong id="range-median">—</strong></div><span class="range-caption">Median · percentage points</span></div>
+          <svg id="range-chart" role="img" aria-label="Ninetieth percentile range for poverty reduction" viewBox="0 0 500 112" preserveAspectRatio="xMidYMid meet"><text x="250" y="55" text-anchor="middle" class="chart-placeholder">Uncertainty range will appear here</text></svg>
+          <div class="range-legend"><span><i class="range-key"></i>5th to 95th percentile</span><span>Central 90%</span></div>
+          <div class="divider"></div>
+          <div class="mini-stat"><span>Households lifted above poverty line</span><strong id="people-lifted">—</strong></div>
+          <div class="mini-stat"><span>Cost per ₹1 poverty-gap reduction</span><strong id="cost-efficiency">—</strong></div>
+          <div class="mini-stat"><span>Average programme take-up</span><strong id="take-up">—</strong></div>
+        </section>
+      </section>
+      <section class="bottom-grid">
+        <section class="panel scenario-panel" id="scenario" aria-labelledby="scenario-title">
+          <div class="panel-heading"><div><div class="panel-kicker">MODEL INPUTS</div><h2 id="scenario-title">Scenario design</h2><p class="panel-description">Adjust assumptions to evaluate a different programme design.</p></div><span class="input-count">12 PARAMETERS</span></div>
+          <form id="scenario-form">
+            <div class="form-section-title"><span>01</span> Population &amp; income</div>
+            <div class="input-grid">
+              <label class="field"><span>Target households</span><input name="population" type="number" min="1" max="2000000" step="1" value="50000" required><small>Eligible household population</small></label>
+              <label class="field"><span>Mean annual income (₹)</span><input name="mean_income" type="number" min="0.01" step="1000" value="180000" required><small>Arithmetic mean before transfer</small></label>
+              <label class="field"><span>Income standard deviation (₹)</span><input name="income_std_dev" type="number" min="0" step="1000" value="90000" required><small>Dispersion around mean income</small></label>
+              <label class="field"><span>Annual poverty line (₹)</span><input name="poverty_line" type="number" min="0.01" step="1000" value="120000" required><small>Household-level threshold</small></label>
+            </div>
+            <div class="form-section-title"><span>02</span> Programme design</div>
+            <div class="input-grid">
+              <label class="field"><span>Annual transfer per household (₹)</span><input name="transfer_per_household" type="number" min="0" step="500" value="24000" required><small>Amount received by participating households</small></label>
+              <label class="field"><span>Expected take-up rate (%)</span><input name="take_up_rate" type="number" min="0" max="100" step="1" value="80" required><small>Expected share of eligible households</small></label>
+              <label class="field"><span>Administration rate (%)</span><input name="administration_rate" type="number" min="0" max="100" step="0.5" value="8" required><small>Applied to transfer outlay</small></label>
+              <label class="field"><span>Fixed administration cost (₹)</span><input name="fixed_admin_cost" type="number" min="0" step="10000" value="500000" required><small>Setup and fixed operating costs</small></label>
+            </div>
+            <div class="form-section-title"><span>03</span> Simulation controls</div>
+            <div class="input-grid">
+              <label class="field"><span>Monte Carlo replications</span><input name="replications" type="number" min="50" max="10000" step="50" value="1000" required><small>More runs produce smoother ranges</small></label>
+              <label class="field"><span>Income volatility (%)</span><input name="income_volatility" type="number" min="0" max="75" step="0.5" value="5" required><small>Economy-wide uncertainty per run</small></label>
+              <label class="field"><span>Take-up concentration</span><input name="uptake_concentration" type="number" min="2" max="10000" step="1" value="80" required><small>Higher values mean less take-up variation</small></label>
+              <label class="field"><span>Random seed</span><input name="seed" type="number" min="0" max="4294967295" step="1" value="42" required><small>Reuse a seed to reproduce results</small></label>
+            </div>
+            <div class="form-actions"><button class="secondary-button" type="reset">Reset values</button><button class="primary-button" id="run-button" type="submit"><span class="button-icon" aria-hidden="true">↗</span> Run simulation</button></div>
+            <p class="form-message" id="form-message" role="status" aria-live="polite">Ready to run. Demonstration inputs are illustrative, not observed data.</p>
+          </form>
+        </section>
+        <aside class="panel methodology-panel" id="methodology" aria-labelledby="method-title">
+          <div class="panel-heading"><div><div class="panel-kicker">MODEL TRANSPARENCY</div><h2 id="method-title">How EASE works</h2></div><span class="method-icon" aria-hidden="true">⌁</span></div>
+          <div class="method-step"><span class="step-number">01</span><div><strong>Income distribution</strong><p>Household annual income follows a lognormal distribution defined by its arithmetic mean and standard deviation.</p></div></div>
+          <div class="method-step"><span class="step-number">02</span><div><strong>Economic uncertainty</strong><p>Each replication applies a mean-preserving lognormal macro shock to the income distribution.</p></div></div>
+          <div class="method-step"><span class="step-number">03</span><div><strong>Programme delivery</strong><p>Take-up varies across replications. Participating households receive the configured annual transfer.</p></div></div>
+          <div class="method-step"><span class="step-number">04</span><div><strong>Fiscal and welfare outcomes</strong><p>Expected poverty headcount, poverty gap, transfer outlay, and administration costs are calculated for each run.</p></div></div>
+          <div class="method-note"><strong>Important interpretation note</strong><p>The model is a transparent scenario calculator. It does not identify causal effects, model household behaviour, or replace evaluation with representative microdata.</p></div>
+        </aside>
+      </section>
+      <footer class="footer"><span>© 2026 EASE · ECONOMIC INTERVENTION SIMULATION &amp; EVALUATION SYSTEM</span><span>LOCAL-FIRST · REPRODUCIBLE · OPEN MODEL</span></footer>
+    </main>
+  </div>
+</body>
+</html>

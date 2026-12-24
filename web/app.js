@@ -1,0 +1,121 @@
+"use strict";
+
+const INR = new Intl.NumberFormat("en-IN", { style:"currency", currency:"INR", maximumFractionDigits:0 });
+const NUMBER = new Intl.NumberFormat("en-IN", { maximumFractionDigits:0 });
+const PERCENT = value => \`\${Number(value).toFixed(2)}%\`;
+const form = document.querySelector("#scenario-form");
+const runButton = document.querySelector("#run-button");
+const message = document.querySelector("#form-message");
+
+function valueOf(formData,name) {
+  const value = Number(formData.get(name));
+  if (!Number.isFinite(value)) throw new Error(\`Enter a valid value for \${name.replaceAll("_"," ")}.\`);
+  return value;
+}
+function readScenario() {
+  const data = new FormData(form);
+  return {
+    population:valueOf(data,"population"), mean_income:valueOf(data,"mean_income"),
+    income_std_dev:valueOf(data,"income_std_dev"), poverty_line:valueOf(data,"poverty_line"),
+    transfer_per_household:valueOf(data,"transfer_per_household"),
+    take_up_rate:valueOf(data,"take_up_rate")/100,
+    administration_rate:valueOf(data,"administration_rate")/100,
+    fixed_admin_cost:valueOf(data,"fixed_admin_cost"), replications:valueOf(data,"replications"),
+    income_volatility:valueOf(data,"income_volatility")/100,
+    uptake_concentration:valueOf(data,"uptake_concentration"), seed:valueOf(data,"seed"),
+  };
+}
+function formatMoney(value) {
+  return value==null || !Number.isFinite(value) ? "Not measurable" : INR.format(value);
+}
+function formatCount(value) {
+  return value==null || !Number.isFinite(value) ? "—" : NUMBER.format(Math.round(value));
+}
+function setText(id,value) { document.getElementById(id).textContent=value; }
+function svgNode(name,attributes={},text="") {
+  const node=document.createElementNS("http://www.w3.org/2000/svg",name);
+  for (const [key,value] of Object.entries(attributes)) node.setAttribute(key,String(value));
+  if (text) node.textContent=text;
+  return node;
+}
+function renderPovertyChart(baseline,intervention) {
+  const svg=document.getElementById("poverty-chart"); svg.replaceChildren();
+  const maxValue=Math.max(5,baseline*1.18,intervention*1.18);
+  const chartTop=20,chartBottom=205,chartHeight=chartBottom-chartTop,barWidth=76;
+  for(let tick=0;tick<=4;tick+=1) {
+    const value=(maxValue/4)*tick,y=chartBottom-(value/maxValue)*chartHeight;
+    svg.append(svgNode("line",{x1:70,y1:y,x2:565,y2:y,stroke:"#33435a","stroke-width":1,"stroke-dasharray":"3 5"}));
+    svg.append(svgNode("text",{x:59,y:y+3,"text-anchor":"end",fill:"#8192a9","font-size":9},value.toFixed(0)));
+  }
+  const bars=[
+    {x:168,value:baseline,color:"#8cafff",label:"Baseline"},
+    {x:365,value:intervention,color:"#5dcba4",label:"Intervention"},
+  ];
+  for(const bar of bars) {
+    const height=(bar.value/maxValue)*chartHeight,y=chartBottom-height;
+    svg.append(svgNode("rect",{x:bar.x,y,width:barWidth,height,rx:6,fill:bar.color,opacity:.88}));
+    svg.append(svgNode("text",{x:bar.x+barWidth/2,y:Math.max(13,y-10),"text-anchor":"middle",fill:"#e6effa","font-size":12,"font-weight":700},\`\${bar.value.toFixed(2)}%\`));
+    svg.append(svgNode("text",{x:bar.x+barWidth/2,y:225,"text-anchor":"middle",fill:"#a5b4c8","font-size":10},bar.label));
+  }
+}
+function renderRangeChart(stat) {
+  const svg=document.getElementById("range-chart"); svg.replaceChildren();
+  const left=36,right=464,width=right-left,minValue=Math.min(0,stat.p05),maxValue=Math.max(1,stat.p95);
+  const span=Math.max(1,maxValue-minValue),x=value=>left+((value-minValue)/span)*width;
+  svg.append(svgNode("line",{x1:left,y1:48,x2:right,y2:48,stroke:"#33435a","stroke-width":3,"stroke-linecap":"round"}));
+  svg.append(svgNode("line",{x1:x(stat.p05),y1:48,x2:x(stat.p95),y2:48,stroke:"#5dcba4","stroke-width":8,"stroke-linecap":"round"}));
+  svg.append(svgNode("line",{x1:x(stat.median),y1:32,x2:x(stat.median),y2:64,stroke:"#e7f4ee","stroke-width":2}));
+  svg.append(svgNode("circle",{cx:x(stat.median),cy:48,r:5,fill:"#dff8ec",stroke:"#193e35","stroke-width":2}));
+  svg.append(svgNode("text",{x:x(stat.p05),y:82,"text-anchor":"middle",fill:"#8ea1b8","font-size":9},\`\${stat.p05.toFixed(2)} pp\`));
+  svg.append(svgNode("text",{x:x(stat.p95),y:82,"text-anchor":"middle",fill:"#8ea1b8","font-size":9},\`\${stat.p95.toFixed(2)} pp\`));
+  svg.append(svgNode("text",{x:x(stat.median),y:19,"text-anchor":"middle",fill:"#dce9f7","font-size":9},"Median"));
+}
+function renderResults(result) {
+  const summary=result.summary;
+  const baseline=summary.baseline.poverty_rate_pct.mean;
+  const intervention=summary.intervention.poverty_rate_pct.mean;
+  const reduction=summary.impact.poverty_reduction_pp.mean;
+  setText("kpi-baseline",PERCENT(baseline));
+  setText("kpi-post",PERCENT(intervention));
+  setText("kpi-impact",\`\${reduction.toFixed(2)} pp\`);
+  setText("kpi-cost",formatMoney(summary.impact.public_cost.mean));
+  setText("range-median",\`\${summary.impact.poverty_reduction_pp.median.toFixed(2)} pp\`);
+  setText("people-lifted",formatCount(summary.impact.people_lifted.mean));
+  setText("cost-efficiency",summary.efficiency.cost_per_inr_poverty_gap_closed==null
+    ? "Not measurable" : \`\${summary.efficiency.cost_per_inr_poverty_gap_closed.toFixed(2)} : 1\`);
+  setText("take-up",PERCENT(summary.impact.take_up_rate_pct.mean));
+  setText("run-badge",\`\${result.metadata.replications.toLocaleString("en-IN")} RUNS · COMPLETE\`);
+  document.getElementById("run-badge").classList.add("complete");
+  renderPovertyChart(baseline,intervention);
+  renderRangeChart(summary.impact.poverty_reduction_pp);
+  const uncertainty=summary.impact.poverty_reduction_pp;
+  setText("chart-insight",\`The model estimates a \${reduction.toFixed(2)} percentage-point average reduction in poverty headcount. \`+
+    \`The central 90% scenario range is \${uncertainty.p05.toFixed(2)} to \${uncertainty.p95.toFixed(2)} percentage points.\`);
+  message.textContent=\`Simulation complete · seed \${result.metadata.seed} · \${result.metadata.replications.toLocaleString("en-IN")} replications.\`;
+  message.className="form-message success";
+}
+async function runSimulation(event) {
+  if(event) event.preventDefault();
+  runButton.disabled=true; runButton.textContent="Running simulation…";
+  message.textContent="Evaluating scenario and uncertainty…"; message.className="form-message";
+  document.getElementById("run-badge").textContent="RUNNING";
+  try {
+    const scenario=readScenario();
+    const response=await fetch("/api/simulate",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(scenario),
+    });
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error || "Simulation request failed.");
+    renderResults(result);
+  } catch(error) {
+    message.textContent=error instanceof Error ? error.message : "Unable to complete the simulation.";
+    message.className="form-message error";
+    document.getElementById("run-badge").textContent="RUN FAILED";
+  } finally {
+    runButton.disabled=false;
+    runButton.innerHTML='<span class="button-icon" aria-hidden="true">↗</span> Run simulation';
+  }
+}
+form.addEventListener("submit",runSimulation);
+form.addEventListener("reset",()=>{window.setTimeout(()=>runSimulation(),0);});
+runSimulation();
