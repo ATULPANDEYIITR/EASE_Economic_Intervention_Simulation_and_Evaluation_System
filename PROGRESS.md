@@ -17,7 +17,10 @@
 - Local reconstructed-worktree verification: 26 Python tests passed, CMake build passed, CTest passed, Python byte-compilation passed, JavaScript syntax check passed, CLI smoke test passed, and the secret-pattern hygiene scan found no matches.
 - Pushed final verification fix as `bec923a2bd55b9ace01e4fdc910a099ba7075fb6`; removed escaping artifacts from GitHub Actions expressions, browser JavaScript, and Markdown code formatting.
 - GitHub Actions run `51500289455` passed all 6 jobs: Python 3.10, 3.11, 3.12, 3.13, C++17 build/CTest, and repository hygiene. Run URL: https://github.com/ATULPANDEYIITR/EASE_Economic_Intervention_Simulation_and_Evaluation_System/actions/runs/51500289455.
-- Verified `main` points to `bec923a2bd55b9ace01e4fdc910a099ba7075fb6` and `backup-before-agent` still points to original `31c1486666fc3cdc7658aa25b316ffbc608773f9`.
+- Added `.dockerignore` to keep credentials, local environments, build outputs, and unrelated files out of the container build context.
+- Added CI validation for JavaScript syntax plus Docker image build, container startup, and `/api/health` response.
+- Final GitHub Actions run `51500769518` passed all 7 jobs on `main` commit `7ffcf9f310be0f62026b8cdef109c0c35522a90f`: Python 3.10/3.11/3.12/3.13, C++17 build/CTest, repository hygiene/JavaScript syntax, and container build/health. Run URL: https://github.com/ATULPANDEYIITR/EASE_Economic_Intervention_Simulation_and_Evaluation_System/actions/runs/51500769518.
+- Final remote refs verified: `main` is `7ffcf9f310be0f62026b8cdef109c0c35522a90f`; `backup-before-agent` remains the original `31c1486666fc3cdc7658aa25b316ffbc608773f9`.
 
 ### Decisions
 
@@ -32,7 +35,7 @@
 
 - [x] Verify the final pushed tree and key files by fetching them from GitHub.
 - Run a manual local clean-clone walkthrough if direct GitHub DNS access becomes available; GitHub Actions has already performed a fresh checkout and successful build/test run.
-- [x] Confirm GitHub Actions completes successfully on the pushed commit (6/6 jobs passed).
+- [x] Confirm GitHub Actions completes successfully on final `main` (7/7 jobs passed, including Docker build and runtime health).
 - Create the requested backup tag if a tag-capable write path becomes available (original commit currently preserved by backup branch).
 - Create a release tag only when a tag-capable write path is available; CI is green.
 

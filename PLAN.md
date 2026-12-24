@@ -17,11 +17,11 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [x] Provide a browser dashboard and JSON API without third-party runtime dependencies.
 - [x] Preserve a C++17 reference calculation and add a native self-test.
 - [x] Add Python unit tests and HTTP integration tests.
-- [x] Add continuous integration for Python, C++, and repository hygiene.
+- [x] Add continuous integration for Python, C++, JavaScript syntax, repository hygiene, and Docker runtime health.
 - [x] Update README, CHANGELOG, `.env.example`, and `.gitignore`.
 - [ ] Create and push the requested `backup-before-agent` Git tag (the available GitHub write integration exposes branch and commit operations, but no tag creation operation).
 - [ ] Repeat the full README walkthrough from a manually created local clean clone (direct clone is blocked by DNS in this execution environment; GitHub Actions did perform a fresh checkout and completed the Python/C++ build and test commands).
-- [x] Confirm GitHub Actions completes successfully on the pushed commit (6/6 jobs passed on `bec923a2bd55b9ace01e4fdc910a099ba7075fb6`).
+- [x] Confirm GitHub Actions completes successfully on final `main` commit `7ffcf9f310be0f62026b8cdef109c0c35522a90f` (7/7 jobs passed).
 - [ ] Create a release tag only after CI is green and all release requirements are met.
 
 ## Prioritized milestones
