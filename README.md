@@ -1,5 +1,7 @@
 # EASE — Economic Intervention Simulation and Evaluation System
 
+![CI](https://github.com/ATULPANDEYIITR/EASE_Economic_Intervention_Simulation_and_Evaluation_System/actions/workflows/ci.yml/badge.svg?branch=main)
+
 EASE is a local-first policy analysis application for modelling the distributional and fiscal implications of household cash-transfer interventions. It combines a reproducible Monte Carlo engine, a responsive browser dashboard, a JSON API, a command-line interface, and a C++17 reference calculator.
 
 > **Decision-use boundary:** EASE is a transparent scenario model, not a forecasting system or a causal impact evaluator. Demonstration values are synthetic. Replace them with representative administrative or survey data and validate assumptions before using outputs to inform a public programme.

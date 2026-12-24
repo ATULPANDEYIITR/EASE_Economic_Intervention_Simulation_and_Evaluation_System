@@ -20,8 +20,8 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [x] Add continuous integration for Python, C++, and repository hygiene.
 - [x] Update README, CHANGELOG, `.env.example`, and `.gitignore`.
 - [ ] Create and push the requested `backup-before-agent` Git tag (the available GitHub write integration exposes branch and commit operations, but no tag creation operation).
-- [ ] Run clean-clone verification from the README (the execution environment cannot resolve `github.com`; verify the exact pushed tree and run tests from a reconstructed working tree instead).
-- [ ] Confirm GitHub Actions completes successfully on the pushed commit.
+- [ ] Repeat the full README walkthrough from a manually created local clean clone (direct clone is blocked by DNS in this execution environment; GitHub Actions did perform a fresh checkout and completed the Python/C++ build and test commands).
+- [x] Confirm GitHub Actions completes successfully on the pushed commit (6/6 jobs passed on `bec923a2bd55b9ace01e4fdc910a099ba7075fb6`).
 - [ ] Create a release tag only after CI is green and all release requirements are met.
 
 ## Prioritized milestones
@@ -32,6 +32,12 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 4. **Verification:** add deterministic, validation, edge-case, API, and C++ tests.
 5. **Operations and documentation:** CI, container packaging, environment example, repository hygiene, and complete setup/usage/model documentation.
 6. **Release verification:** verify the pushed commit, clean-checkout reproducibility, CI, and release metadata.
+
+## Remaining external blockers
+
+- The GitHub integration has no operation for creating Git tag objects/refs; the original commit is preserved on `backup-before-agent` instead.
+- Direct local GitHub clone is blocked by execution-environment DNS. GitHub Actions checked out the pushed commit and passed its build/test jobs.
+- Vercel project discovery is denied by the connected team scope, and no repository Vercel project configuration exists. No new hosting project or cost was created.
 
 ## Explicit assumptions and boundaries
 
