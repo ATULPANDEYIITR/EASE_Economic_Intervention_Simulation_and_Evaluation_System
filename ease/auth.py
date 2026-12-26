@@ -208,11 +208,11 @@ class AuthService:
             raise AuthenticationError("Role must be admin, analyst, or viewer.")
         if not isinstance(new_active, bool):
             raise AuthenticationError("is_active must be a boolean.")
-        updated = self.store.update_user(user_id, role=new_role, is_active=new_active)
-        if updated is None:
-            return None
+        password_salt = None
+        password_hash = None
         if password is not None:
-            salt, password_hash = hash_password(password)
-            self.store.update_user_password(user_id, salt, password_hash)
-            updated = self.store.get_user(user_id)
-        return updated
+            password_salt, password_hash = hash_password(password)
+        return self.store.update_user(
+            user_id, role=new_role, is_active=new_active,
+            password_salt=password_salt, password_hash=password_hash,
+        )
