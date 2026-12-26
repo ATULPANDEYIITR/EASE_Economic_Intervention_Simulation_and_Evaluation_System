@@ -7,6 +7,8 @@ import hashlib
 import hmac
 import re
 import secrets
+import threading
+import time
 from typing import Any
 
 from .storage import ScenarioStore
@@ -25,6 +27,10 @@ DUMMY_SALT = bytes.fromhex("8e0a2f5dcb7c4d91a7354e3b9b11c0a2")
 
 class AuthenticationError(ValueError):
     """Raised when account credentials or account details are invalid."""
+
+
+class AuthenticationRateLimitError(AuthenticationError):
+    """Raised when an IP exceeds the failed-login attempt budget."""
 
 
 def normalize_username(username: str) -> str:
@@ -78,6 +84,38 @@ class AuthService:
 
     def __init__(self, store: ScenarioStore) -> None:
         self.store = store
+        self._attempt_lock = threading.Lock()
+        self._failed_attempts: dict[str, tuple[float, int]] = {}
+        self._attempt_window_seconds = 60.0
+        self._maximum_failed_attempts = 10
+
+    def _check_login_budget(self, client_key: str) -> None:
+        now = time.monotonic()
+        with self._attempt_lock:
+            started, failures = self._failed_attempts.get(client_key, (now, 0))
+            if now - started >= self._attempt_window_seconds:
+                self._failed_attempts[client_key] = (now, 0)
+                return
+            if failures >= self._maximum_failed_attempts:
+                raise AuthenticationRateLimitError(
+                    "Too many failed sign-in attempts. Wait one minute before trying again."
+                )
+
+    def _record_login_result(self, client_key: str, *, success: bool) -> None:
+        now = time.monotonic()
+        with self._attempt_lock:
+            if success:
+                self._failed_attempts.pop(client_key, None)
+                return
+            started, failures = self._failed_attempts.get(client_key, (now, 0))
+            if now - started >= self._attempt_window_seconds:
+                started, failures = now, 0
+            self._failed_attempts[client_key] = (started, failures + 1)
+            if len(self._failed_attempts) > 1024:
+                self._failed_attempts = {
+                    key: value for key, value in self._failed_attempts.items()
+                    if now - value[0] < self._attempt_window_seconds
+                }
 
     def create_user(self, username: str, password: str, role: str = "analyst") -> dict[str, Any]:
         normalized_username = normalize_username(username)
@@ -93,7 +131,10 @@ class AuthService:
                 raise AuthenticationError("That username already exists.") from exc
             raise
 
-    def authenticate(self, username: str, password: str) -> dict[str, Any] | None:
+    def authenticate(
+        self, username: str, password: str, *, client_key: str = "local",
+    ) -> dict[str, Any] | None:
+        self._check_login_budget(client_key)
         try:
             normalized_username = normalize_username(username)
         except AuthenticationError:
@@ -113,7 +154,9 @@ class AuthService:
         )
         valid = hmac.compare_digest(candidate, expected)
         if row is None or not row["is_active"] or not valid:
+            self._record_login_result(client_key, success=False)
             return None
+        self._record_login_result(client_key, success=True)
         return {
             "id": row["id"],
             "username": row["username"],
