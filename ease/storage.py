@@ -318,6 +318,8 @@ class ScenarioStore:
 
     def update_user(
         self, user_id: int, *, role: str, is_active: bool,
+        password_salt: bytes | None = None,
+        password_hash: bytes | None = None,
     ) -> dict[str, Any] | None:
         with self._connect() as connection:
             row = connection.execute(
@@ -334,11 +336,23 @@ class ScenarioStore:
                 ).fetchone()[0]
                 if active_admins <= 1:
                     raise ValueError("The last active administrator cannot be demoted or disabled.")
-            connection.execute(
-                "UPDATE users SET role = ?, is_active = ? WHERE id = ?",
-                (role, int(is_active), user_id),
-            )
-            if not is_active:
+            if (password_salt is None) != (password_hash is None):
+                raise ValueError("Password salt and hash must be supplied together.")
+            if password_salt is None:
+                connection.execute(
+                    "UPDATE users SET role = ?, is_active = ? WHERE id = ?",
+                    (role, int(is_active), user_id),
+                )
+            else:
+                connection.execute(
+                    """
+                    UPDATE users
+                    SET role = ?, is_active = ?, password_salt = ?, password_hash = ?
+                    WHERE id = ?
+                    """,
+                    (role, int(is_active), password_salt, password_hash, user_id),
+                )
+            if not is_active or password_salt is not None:
                 connection.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
             updated = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return self._public_user(updated)
