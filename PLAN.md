@@ -47,6 +47,20 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [ ] Confirm the complete EASE 2.1 CI matrix and container persistence workflow pass on the final PR head.
 - [ ] Complete an authenticated multi-user deployment design before any public internet exposure.
 
+## EASE 2.2 identity and access control
+
+- [x] Add SQLite schema v2 for user accounts, server-side sessions, and owner-scoped scenarios.
+- [x] Implement salted scrypt password hashes, username/password validation, and generic invalid-credential responses.
+- [x] Add opaque 12-hour sessions, HttpOnly/SameSite cookies, logout/revocation, and optional Secure cookies.
+- [x] Require CSRF tokens for state-changing API requests.
+- [x] Add administrator, analyst, and viewer permissions with per-user scenario isolation.
+- [x] Add administrator account creation, role changes, activation/deactivation, and password reset.
+- [x] Add CLI initial-admin bootstrap and account listing; disable public registration.
+- [x] Add in-process failed-login throttling and protect the last active administrator.
+- [x] Add migration test for existing v1 scenario databases.
+- [ ] Verify EASE 2.2 Python 3.10-3.13, C++, hygiene and hardened container CI on the final PR head.
+- [ ] Complete TLS/reverse-proxy and distributed edge rate-limit configuration before public exposure.
+
 ## Prioritized milestones
 
 1. **Preservation and baseline:** retain the initial commit, inventory repository contents, and document baseline smoke checks.
