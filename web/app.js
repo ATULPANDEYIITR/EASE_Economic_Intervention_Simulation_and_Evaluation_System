@@ -438,6 +438,7 @@ function renderAdminUsers(users) {
 }
 
 async function updateUser(userId,changes) {
+  const isSelf=userId===currentUser?.id;
   try {
     const response=await apiFetch("/api/users/"+userId,{
       method:"PUT",
@@ -446,11 +447,12 @@ async function updateUser(userId,changes) {
     });
     const data=await response.json();
     if(!response.ok) throw new Error(data.error || "Unable to update account.");
+    if(isSelf && data.reauthentication_required) {
+      showLoginScreen("Your account changed. Sign in again to continue.");
+      return true;
+    }
     setUserAdminMessage("Account updated.","success");
     await loadAdminUsers();
-    if(userId===currentUser.id && (changes.password || changes.is_active===false || changes.role && changes.role!=="admin")) {
-      await signOut();
-    }
     return true;
   } catch(error) {
     setUserAdminMessage(error instanceof Error?error.message:"Unable to update account.","error");
