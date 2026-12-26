@@ -13,6 +13,7 @@ from threading import BoundedSemaphore
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from . import __version__
 from .engine import compare_scenarios, sensitivity_analysis, simulate
 from .models import Scenario, ScenarioError
 from .storage import ScenarioStore
@@ -143,7 +144,7 @@ class EASERequestHandler(BaseHTTPRequestHandler):
         request_path = parsed_url.path
         if request_path == "/api/health":
             self._send_json(200, {
-                "status": "ok", "service": "EASE", "version": "2.1.0",
+                "status": "ok", "service": "EASE", "version": __version__,
                 "capabilities": ["simulate", "compare", "sensitivity", "scenarios"],
             })
             return
@@ -194,7 +195,7 @@ class EASERequestHandler(BaseHTTPRequestHandler):
         except OSError:
             self._send_json(500, {"error": "Unable to read the requested resource."})
             return
-        cache = "no-cache" if candidate.name == "index.html" else "public, max-age=3600"
+        cache = "no-cache" if candidate.suffix in {".html", ".js", ".css"} else "public, max-age=3600"
         self._send_bytes(
             200, content,
             f"{content_type or 'application/octet-stream'}; charset=utf-8",
