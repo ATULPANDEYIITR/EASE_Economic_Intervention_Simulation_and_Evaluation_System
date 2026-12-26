@@ -5,6 +5,12 @@
 .env.*
 !.env.example
 
+# Local persistent data must be mounted at runtime, not baked into the image.
+data/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+
 # Python and test artifacts
 .venv/
 venv/
