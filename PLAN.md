@@ -58,7 +58,7 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [x] Add CLI initial-admin bootstrap and account listing; disable public registration.
 - [x] Add in-process failed-login throttling and protect the last active administrator.
 - [x] Add migration test for existing v1 scenario databases.
-- [ ] Verify EASE 2.2 Python 3.10-3.13, C++, hygiene and authenticated hardened container CI on the final PR head.
+- [x] Verify EASE 2.2 Python 3.10-3.13, C++17, repository hygiene and authenticated hardened container CI on final PR head `27a72f2c832989a7ff0f50cf5018ac9857a6982e` (7/7 jobs passed; run `51929699615`).
 - [ ] Complete TLS/reverse-proxy and distributed edge rate-limit configuration before public exposure.
 
 ## Prioritized milestones
