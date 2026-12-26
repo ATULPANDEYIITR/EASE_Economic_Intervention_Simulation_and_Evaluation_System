@@ -12,6 +12,7 @@ from typing import Any, Iterator, Mapping
 MAX_NAME_LENGTH = 80
 MAX_NOTES_LENGTH = 500
 MAX_PAGE_SIZE = 100
+SUPPORTED_SCHEMA_VERSION = 2
 
 
 class ScenarioStore:
@@ -38,10 +39,38 @@ class ScenarioStore:
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
+            if version > SUPPORTED_SCHEMA_VERSION:
                 raise RuntimeError(
                     f"Database schema version {version} is newer than this EASE application supports."
                 )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    password_salt BLOB NOT NULL,
+                    password_hash BLOB NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('admin', 'analyst', 'viewer')),
+                    is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_sessions (
+                    token_hash TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    csrf_token TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry "
+                "ON user_sessions(expires_at)"
+            )
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS saved_scenarios (
@@ -50,15 +79,28 @@ class ScenarioStore:
                     notes TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 500),
                     scenario_json TEXT NOT NULL,
                     created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
+                    updated_at TEXT NOT NULL,
+                    owner_user_id INTEGER REFERENCES users(id)
                 )
                 """
             )
+            scenario_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(saved_scenarios)")
+            }
+            if "owner_user_id" not in scenario_columns:
+                connection.execute(
+                    "ALTER TABLE saved_scenarios ADD COLUMN owner_user_id "
+                    "INTEGER REFERENCES users(id)"
+                )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_saved_scenarios_updated "
                 "ON saved_scenarios(updated_at DESC, id DESC)"
             )
-            connection.execute("PRAGMA user_version = 1")
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_saved_scenarios_owner_updated "
+                "ON saved_scenarios(owner_user_id, updated_at DESC, id DESC)"
+            )
+            connection.execute("PRAGMA user_version = 2")
 
     @staticmethod
     def _validate_details(name: str, notes: str) -> tuple[str, str]:
@@ -103,12 +145,13 @@ class ScenarioStore:
         with self._connect() as connection:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             connection.execute("SELECT COUNT(*) FROM saved_scenarios").fetchone()
-        if version != 1:
+        if version != SUPPORTED_SCHEMA_VERSION:
             raise RuntimeError(f"Unsupported scenario database schema version: {version}.")
         return {"status": "ok", "schema_version": version}
 
     def create(
-        self, name: str, notes: str, scenario: Mapping[str, Any]
+        self, name: str, notes: str, scenario: Mapping[str, Any],
+        *, owner_user_id: int,
     ) -> dict[str, Any]:
         name, notes = self._validate_details(name, notes)
         scenario_json = self._serialize_scenario(scenario)
@@ -116,10 +159,11 @@ class ScenarioStore:
         with self._connect() as connection:
             cursor = connection.execute(
                 """
-                INSERT INTO saved_scenarios(name, notes, scenario_json, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO saved_scenarios(
+                    name, notes, scenario_json, created_at, updated_at, owner_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (name, notes, scenario_json, now, now),
+                (name, notes, scenario_json, now, now, owner_user_id),
             )
             row = connection.execute(
                 "SELECT * FROM saved_scenarios WHERE id = ?", (cursor.lastrowid,)
@@ -128,19 +172,26 @@ class ScenarioStore:
 
     def update(
         self, scenario_id: int, name: str, notes: str,
-        scenario: Mapping[str, Any],
+        scenario: Mapping[str, Any], *, owner_user_id: int,
+        include_all: bool = False,
     ) -> dict[str, Any] | None:
         name, notes = self._validate_details(name, notes)
         scenario_json = self._serialize_scenario(scenario)
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        scope = "" if include_all else " AND owner_user_id = ?"
+        parameters: tuple[Any, ...] = (
+            (name, notes, scenario_json, now, scenario_id)
+            if include_all else
+            (name, notes, scenario_json, now, scenario_id, owner_user_id)
+        )
         with self._connect() as connection:
             cursor = connection.execute(
-                """
+                f"""
                 UPDATE saved_scenarios
                 SET name = ?, notes = ?, scenario_json = ?, updated_at = ?
-                WHERE id = ?
+                WHERE id = ?{scope}
                 """,
-                (name, notes, scenario_json, now, scenario_id),
+                parameters,
             )
             if cursor.rowcount == 0:
                 return None
@@ -149,15 +200,20 @@ class ScenarioStore:
             ).fetchone()
         return self._to_record(row)
 
-    def get(self, scenario_id: int) -> dict[str, Any] | None:
+    def get(
+        self, scenario_id: int, *, owner_user_id: int, include_all: bool = False,
+    ) -> dict[str, Any] | None:
+        scope = "" if include_all else " AND owner_user_id = ?"
+        parameters: tuple[Any, ...] = (scenario_id,) if include_all else (scenario_id, owner_user_id)
         with self._connect() as connection:
             row = connection.execute(
-                "SELECT * FROM saved_scenarios WHERE id = ?", (scenario_id,)
+                f"SELECT * FROM saved_scenarios WHERE id = ?{scope}", parameters
             ).fetchone()
         return self._to_record(row) if row is not None else None
 
     def list(
-        self, *, query: str = "", limit: int = 25, offset: int = 0,
+        self, *, owner_user_id: int, include_all: bool = False,
+        query: str = "", limit: int = 25, offset: int = 0,
     ) -> dict[str, Any]:
         if not isinstance(query, str) or len(query) > 100:
             raise ValueError("Search query must be text with at most 100 characters.")
@@ -167,12 +223,16 @@ class ScenarioStore:
             raise ValueError("Page offset must be between 0 and 1,000,000.")
 
         search = query.strip()
-        where = ""
+        clauses: list[str] = []
         parameters: tuple[Any, ...] = ()
+        if not include_all:
+            clauses.append("owner_user_id = ?")
+            parameters = (owner_user_id,)
         if search:
             escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            where = "WHERE name LIKE ? ESCAPE '\\'"
-            parameters = (f"%{escaped}%",)
+            clauses.append("name LIKE ? ESCAPE '\\'")
+            parameters += (f"%{escaped}%",)
+        where = "WHERE " + " AND ".join(clauses) if clauses else ""
 
         with self._connect() as connection:
             total = connection.execute(
@@ -195,9 +255,142 @@ class ScenarioStore:
             "query": search,
         }
 
-    def delete(self, scenario_id: int) -> bool:
+    def delete(
+        self, scenario_id: int, *, owner_user_id: int, include_all: bool = False,
+    ) -> bool:
+        scope = "" if include_all else " AND owner_user_id = ?"
+        parameters: tuple[Any, ...] = (scenario_id,) if include_all else (scenario_id, owner_user_id)
         with self._connect() as connection:
             cursor = connection.execute(
-                "DELETE FROM saved_scenarios WHERE id = ?", (scenario_id,)
+                f"DELETE FROM saved_scenarios WHERE id = ?{scope}", parameters
             )
             return cursor.rowcount > 0
+
+    @staticmethod
+    def _public_user(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "username": row["username"],
+            "role": row["role"],
+            "is_active": bool(row["is_active"]),
+            "created_at": row["created_at"],
+        }
+
+    def create_user(
+        self, username: str, password_salt: bytes, password_hash: bytes, role: str,
+    ) -> dict[str, Any]:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO users(username, password_salt, password_hash, role, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (username, password_salt, password_hash, role, now),
+            )
+            user_id = cursor.lastrowid
+            if role == "admin":
+                connection.execute(
+                    "UPDATE saved_scenarios SET owner_user_id = ? WHERE owner_user_id IS NULL",
+                    (user_id,),
+                )
+            row = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return self._public_user(row)
+
+    def get_user_by_username(self, username: str) -> sqlite3.Row | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM users WHERE username = ? COLLATE NOCASE", (username,)
+            ).fetchone()
+        return row
+
+    def get_user(self, user_id: int) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return self._public_user(row) if row is not None else None
+
+    def list_users(self) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM users ORDER BY created_at, id"
+            ).fetchall()
+        return [self._public_user(row) for row in rows]
+
+    def update_user(
+        self, user_id: int, *, role: str, is_active: bool,
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT role, is_active FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            removing_admin = row["role"] == "admin" and row["is_active"] and (
+                role != "admin" or not is_active
+            )
+            if removing_admin:
+                active_admins = connection.execute(
+                    "SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1"
+                ).fetchone()[0]
+                if active_admins <= 1:
+                    raise ValueError("The last active administrator cannot be demoted or disabled.")
+            connection.execute(
+                "UPDATE users SET role = ?, is_active = ? WHERE id = ?",
+                (role, int(is_active), user_id),
+            )
+            if not is_active:
+                connection.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
+            updated = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return self._public_user(updated)
+
+    def update_user_password(
+        self, user_id: int, password_salt: bytes, password_hash: bytes,
+    ) -> bool:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?",
+                (password_salt, password_hash, user_id),
+            )
+            if cursor.rowcount:
+                connection.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
+            return cursor.rowcount > 0
+
+    def create_session(
+        self, token_hash: str, user_id: int, csrf_token: str,
+        created_at: str, expires_at: str,
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO user_sessions(token_hash, user_id, csrf_token, created_at, expires_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (token_hash, user_id, csrf_token, created_at, expires_at),
+            )
+
+    def get_session(self, token_hash: str, now: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT s.csrf_token, s.expires_at, u.*
+                FROM user_sessions AS s
+                JOIN users AS u ON u.id = s.user_id
+                WHERE s.token_hash = ? AND s.expires_at > ? AND u.is_active = 1
+                """,
+                (token_hash, now),
+            ).fetchone()
+        if row is None:
+            return None
+        user = self._public_user(row)
+        return {"user": user, "csrf_token": row["csrf_token"], "expires_at": row["expires_at"]}
+
+    def delete_session(self, token_hash: str) -> None:
+        with self._connect() as connection:
+            connection.execute("DELETE FROM user_sessions WHERE token_hash = ?", (token_hash,))
+
+    def delete_expired_sessions(self, now: str) -> int:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "DELETE FROM user_sessions WHERE expires_at <= ?", (now,)
+            )
+            return cursor.rowcount
