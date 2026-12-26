@@ -21,13 +21,14 @@
       <a class="nav-item" href="#scenario"><span class="nav-icon" aria-hidden="true">⌘</span> Scenario design</a>
       <a class="nav-item" href="#methodology"><span class="nav-icon" aria-hidden="true">◷</span> Model notes</a>
       <a class="nav-item" href="#advanced-analysis"><span class="nav-icon" aria-hidden="true">⌁</span> Policy lab</a>
-      <div class="sidebar-bottom"><div class="status-orb"></div><div><strong>Local simulation</strong><small>Data stays in this session</small></div></div>
+      <a class="nav-item" href="#saved-scenarios"><span class="nav-icon" aria-hidden="true">▤</span> Saved scenarios</a>
+      <div class="sidebar-bottom"><div class="status-orb"></div><div><strong>Local simulation</strong><small>SQLite scenario workspace</small></div></div>
     </aside>
 
     <main class="main-content">
       <header class="topbar">
         <div class="breadcrumbs"><span>Workspace</span><span class="crumb-divider">/</span><strong>Intervention evaluation</strong></div>
-        <div class="topbar-right"><span class="live-indicator"></span><span>ENGINE READY</span><span class="version-tag">v2.0.0</span></div>
+        <div class="topbar-right"><span class="live-indicator"></span><span>ENGINE READY</span><span class="version-tag">v2.1.0</span></div>
       </header>
       <section class="page-heading" id="overview">
         <div><div class="eyebrow">ECONOMIC POLICY LAB <span class="eyebrow-line"></span></div><h1>Intervention <span>simulation</span></h1><p class="page-subtitle">Compare universal and targeted transfers, quantify poverty severity, and stress-test fiscal and welfare outcomes.</p></div>
@@ -122,6 +123,36 @@
           <div class="analysis-subhead"><div><span class="panel-kicker">ONE-AT-A-TIME SENSITIVITY</span><h3>Transfer amount stress test</h3></div><span class="panel-badge">COMMON RANDOM SEED</span></div>
           <div class="table-scroll"><table class="analysis-table"><thead><tr><th>Annual transfer</th><th>Poverty reduction</th><th>FGT(2) reduction</th><th>People lifted</th><th>Expected public cost</th></tr></thead><tbody id="sensitivity-body"></tbody></table></div>
           <p class="table-note">All other assumptions are held constant. This is a one-parameter sensitivity test, not a forecast or an estimate of causal programme effects.</p>
+        </div>
+      </section>
+      <section class="panel saved-panel" id="saved-scenarios" aria-labelledby="saved-title">
+        <div class="panel-heading">
+          <div><div class="panel-kicker">SCENARIO WORKSPACE</div><h2 id="saved-title">Saved policy designs</h2>
+            <p class="panel-description">Keep reusable scenario inputs in the local SQLite library. Saved designs remain available after the server restarts.</p>
+          </div>
+          <span class="input-count" id="saved-count">0 SAVED</span>
+        </div>
+        <form id="saved-scenario-form" class="saved-form">
+          <div class="saved-fields">
+            <label class="field"><span>Scenario name</span><input name="name" type="text" maxlength="80" placeholder="e.g. Universal transfer baseline" required></label>
+            <label class="field saved-notes"><span>Notes (optional)</span><input name="notes" type="text" maxlength="500" placeholder="Purpose, assumptions, or review context"></label>
+          </div>
+          <div class="saved-form-actions">
+            <button class="primary-button" id="save-scenario-button" type="submit">Save current design</button>
+            <p class="form-message" id="saved-message" role="status" aria-live="polite">Run or configure a scenario, then save its input assumptions.</p>
+          </div>
+        </form>
+        <div class="saved-toolbar">
+          <label class="field saved-search"><span>Find saved designs</span><input id="saved-search-input" type="search" maxlength="100" placeholder="Search by scenario name"></label>
+          <span class="saved-total" id="saved-total">0 results</span>
+        </div>
+        <div class="saved-list" id="saved-scenarios-list" aria-live="polite">
+          <p class="saved-empty">Loading saved scenarios…</p>
+        </div>
+        <div class="saved-pagination">
+          <button class="secondary-button" type="button" id="saved-previous" disabled>Previous</button>
+          <span id="saved-page-label">Page 1</span>
+          <button class="secondary-button" type="button" id="saved-next" disabled>Next</button>
         </div>
       </section>
       <footer class="footer"><span>© 2026 EASE · ECONOMIC INTERVENTION SIMULATION &amp; EVALUATION SYSTEM</span><span>LOCAL-FIRST · REPRODUCIBLE · OPEN MODEL</span></footer>
