@@ -52,13 +52,13 @@ class BoundedThreadingHTTPServer(ThreadingHTTPServer):
         if not self._worker_slots.acquire(blocking=False):
             body = b'{"error":"Server is busy. Try again shortly."}'
             response = (
-                b"HTTP/1.1 503 Service Unavailable\\r\\n"
-                b"Content-Type: application/json; charset=utf-8\\r\\n"
-                b"Cache-Control: no-store\\r\\n"
-                b"X-Content-Type-Options: nosniff\\r\\n"
-                + f"Content-Length: {len(body)}\\r\\n".encode("ascii")
-                + b"Retry-After: 1\\r\\n"
-                + b"Connection: close\\r\\n\\r\\n"
+                b"HTTP/1.1 503 Service Unavailable\r\n"
+                b"Content-Type: application/json; charset=utf-8\r\n"
+                b"Cache-Control: no-store\r\n"
+                b"X-Content-Type-Options: nosniff\r\n"
+                + f"Content-Length: {len(body)}\r\n".encode("ascii")
+                + b"Retry-After: 1\r\n"
+                + b"Connection: close\r\n\r\n"
                 + body
             )
             try:
