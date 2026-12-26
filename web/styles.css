@@ -153,3 +153,27 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible 
   .saved-item-actions button { flex:1; }
   .saved-pagination { justify-content:space-between; }
 }
+
+
+/* Authentication and account administration */
+[hidden],.auth-screen[hidden],.app-shell[hidden] { display:none !important; }
+.auth-screen { min-height:100vh; display:grid; place-items:center; padding:24px; background:radial-gradient(ellipse at 50% 0%,rgba(93,203,164,.12),transparent 55%),var(--bg); }
+.auth-card { width:min(100%,420px); display:flex; flex-direction:column; gap:13px; padding:34px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 24px 80px rgba(0,0,0,.28); }
+.auth-brand { display:flex; align-items:center; gap:12px; margin-bottom:12px; color:var(--text); font-size:18px; letter-spacing:.14em; }
+.auth-card h1 { margin:0; color:var(--text); font:600 25px Manrope,sans-serif; }
+.auth-card>p { margin:0 0 5px; color:var(--muted); font-size:11px; line-height:1.6; }
+.auth-card .primary-button { width:100%; margin-top:5px; }
+.auth-card .form-message { min-height:30px; margin:2px 0 0; }
+.account-label { max-width:210px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#a9c5bb; font-size:9px; letter-spacing:.05em; }
+.signout-button { min-height:30px; padding:0 10px; font-size:9px; }
+.admin-users-panel { margin-top:15px; }
+.admin-user-fields { grid-template-columns:1fr 1.2fr .8fr; }
+.admin-user-fields select,.user-table-scroll select { width:100%; min-height:38px; padding:0 10px; border:1px solid var(--border); border-radius:6px; color:var(--text); background:#101c30; font:inherit; font-size:10px; }
+.user-table-scroll { margin-top:18px; }
+.user-table-scroll td { vertical-align:middle; }
+.user-table-scroll .danger-button,.user-table-scroll .secondary-button { min-height:30px; padding:0 10px; font-size:9px; }
+@media (max-width:760px) {
+  .auth-card { padding:25px 20px; }
+  .admin-user-fields { grid-template-columns:1fr; }
+  .account-label { max-width:110px; }
+}
