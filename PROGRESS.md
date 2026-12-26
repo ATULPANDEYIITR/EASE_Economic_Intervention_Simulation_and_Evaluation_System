@@ -33,7 +33,7 @@
 - Extended container CI to test saved-scenario persistence across container restart.
 - Updated application, CLI, CMake, and health endpoint version metadata to 2.1.0.
 - Added `DEPLOYMENT.md`, SQLite backup guidance, and README API/deployment documentation.
-- Full EASE 2.1 GitHub Actions validation is pending against the current PR head; no new test pass is claimed at this point.
+- EASE 2.1 CI run `51912419169` passed all 7 jobs on commit `8d93b7681b02b88030761ab97d1115da4087fed5`, including Python 3.10-3.13, C++17, repository hygiene, and authenticated-to-be-updated container persistence check. EASE 2.2 authentication validation is tracked separately below.
 
 
 ## 2026-12-26 API hardening
