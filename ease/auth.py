@@ -170,6 +170,7 @@ class AuthService:
         csrf_token = secrets.token_urlsafe(32)
         now = utc_now()
         expires = now + SESSION_LIFETIME
+        self.store.delete_expired_sessions(_timestamp(now))
         self.store.create_session(
             hash_session_token(token), user_id, csrf_token,
             _timestamp(now), _timestamp(expires),
