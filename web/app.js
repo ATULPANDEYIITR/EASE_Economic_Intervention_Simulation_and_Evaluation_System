@@ -448,9 +448,14 @@ async function updateUser(userId,changes) {
     if(!response.ok) throw new Error(data.error || "Unable to update account.");
     setUserAdminMessage("Account updated.","success");
     await loadAdminUsers();
+    if(userId===currentUser.id && (changes.password || changes.is_active===false || changes.role && changes.role!=="admin")) {
+      await signOut();
+    }
+    return true;
   } catch(error) {
     setUserAdminMessage(error instanceof Error?error.message:"Unable to update account.","error");
     await loadAdminUsers();
+    return false;
   }
 }
 
@@ -488,9 +493,11 @@ resetPasswordForm.addEventListener("submit",async event=>{
   const button=document.getElementById("confirm-password-reset");
   button.disabled=true;
   try {
-    await updateUser(userId,{password});
-    resetPasswordDialog.close();
-    resetPasswordForm.reset();
+    const updated=await updateUser(userId,{password});
+    if(updated) {
+      resetPasswordDialog.close();
+      resetPasswordForm.reset();
+    }
   } finally {
     button.disabled=false;
   }
