@@ -44,7 +44,7 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [x] Add Docker Compose deployment with persistent named volume, read-only root filesystem, dropped capabilities, and loopback-only port publishing.
 - [x] Add SQLite online-backup guidance and deployment operations documentation.
 - [x] Extend CI to verify saved-scenario data survives a container restart.
-- [ ] Confirm the complete EASE 2.1 CI matrix and container persistence workflow pass on the final PR head.
+- [x] Confirm the complete EASE 2.1 CI matrix and container persistence workflow pass on PR head `8d93b7681b02b88030761ab97d1115da4087fed5` (7/7 jobs successful; run `51912419169`).
 - [ ] Complete an authenticated multi-user deployment design before any public internet exposure.
 
 ## EASE 2.2 identity and access control
@@ -58,7 +58,7 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [x] Add CLI initial-admin bootstrap and account listing; disable public registration.
 - [x] Add in-process failed-login throttling and protect the last active administrator.
 - [x] Add migration test for existing v1 scenario databases.
-- [ ] Verify EASE 2.2 Python 3.10-3.13, C++, hygiene and hardened container CI on the final PR head.
+- [ ] Verify EASE 2.2 Python 3.10-3.13, C++, hygiene and authenticated hardened container CI on the final PR head.
 - [ ] Complete TLS/reverse-proxy and distributed edge rate-limit configuration before public exposure.
 
 ## Prioritized milestones
