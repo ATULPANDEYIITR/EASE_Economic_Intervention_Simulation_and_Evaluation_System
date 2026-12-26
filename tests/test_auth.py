@@ -1,4 +1,5 @@
 import tempfile
+import sqlite3
 import unittest
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from ease.auth import (
     AuthenticationRateLimitError,
     AuthService,
     hash_password,
+    hash_session_token,
     normalize_username,
 )
 from ease.storage import ScenarioStore
@@ -53,7 +55,13 @@ class AuthServiceTests(unittest.TestCase):
     def test_sessions_are_opaque_expiring_and_revocable(self):
         user = self.auth.create_user("session-user", "SessionPassword#2026", "analyst")
         token, csrf, expires_at = self.auth.create_session(user["id"])
-        self.assertNotIn(token, str(self.store.get_session(token, expires_at)))
+        with sqlite3.connect(self.store.database_path) as connection:
+            stored_hash = connection.execute(
+                "SELECT token_hash FROM user_sessions WHERE user_id = ?",
+                (user["id"],),
+            ).fetchone()[0]
+        self.assertEqual(stored_hash, hash_session_token(token))
+        self.assertNotEqual(stored_hash, token)
         self.assertTrue(csrf)
         self.assertEqual(
             self.auth.get_session(token)["user"]["username"], "session-user",
