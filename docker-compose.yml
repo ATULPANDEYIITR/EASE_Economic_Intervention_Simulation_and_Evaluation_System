@@ -10,6 +10,7 @@ services:
       EASE_HOST: 0.0.0.0
       EASE_PORT: 8000
       EASE_DB_PATH: /data/ease.sqlite3
+      EASE_LOG_LEVEL: INFO
     ports:
       - "127.0.0.1:${EASE_PUBLISHED_PORT:-8000}:8000"
     volumes:
