@@ -22,6 +22,107 @@ let selectedScenarioId = null;
 let savedPage = 0;
 let savedSearchTimer = null;
 const SAVED_PAGE_SIZE = 10;
+const authScreen = document.querySelector("#auth-screen");
+const loginForm = document.querySelector("#login-form");
+const loginMessage = document.querySelector("#login-message");
+const loginButton = document.querySelector("#login-button");
+const adminUsersPanel = document.querySelector("#admin-users-panel");
+const createUserForm = document.querySelector("#create-user-form");
+const userAdminMessage = document.querySelector("#user-admin-message");
+const usersBody = document.querySelector("#users-body");
+let csrfToken = "";
+let currentUser = null;
+
+async function apiFetch(path, options={}) {
+  const headers = new Headers(options.headers || {});
+  const method = (options.method || "GET").toUpperCase();
+  if(["POST","PUT","PATCH","DELETE"].includes(method) && csrfToken && path !== "/api/auth/login") {
+    headers.set("X-CSRF-Token",csrfToken);
+  }
+  return window.fetch(path,{
+    ...options,
+    headers,
+    credentials:"same-origin",
+  });
+}
+
+function setLoginMessage(value,state="") {
+  loginMessage.textContent=value;
+  loginMessage.className=state ? "form-message "+state : "form-message";
+}
+
+function showAuthenticatedWorkspace(user) {
+  currentUser=user;
+  authScreen.hidden=true;
+  document.querySelector(".app-shell").hidden=false;
+  document.getElementById("account-label").textContent=user.username+" · "+user.role.toUpperCase();
+  adminUsersPanel.hidden=user.role!=="admin";
+  loadSavedScenarios();
+  if(user.role==="admin") loadAdminUsers();
+}
+
+function showLoginScreen(message="Please sign in to continue.") {
+  currentUser=null;
+  csrfToken="";
+  document.querySelector(".app-shell").hidden=true;
+  authScreen.hidden=false;
+  setLoginMessage(message);
+}
+
+async function initializeAuth() {
+  try {
+    const response=await apiFetch("/api/auth/me");
+    if(!response.ok) {
+      showLoginScreen();
+      return;
+    }
+    const data=await response.json();
+    csrfToken=data.csrf_token;
+    showAuthenticatedWorkspace(data.user);
+  } catch(error) {
+    showLoginScreen("The EASE service is unavailable. Check the server and try again.");
+  }
+}
+
+async function submitLogin(event) {
+  event.preventDefault();
+  loginButton.disabled=true;
+  setLoginMessage("Signing in…");
+  try {
+    const data=Object.fromEntries(new FormData(loginForm).entries());
+    const response=await apiFetch("/api/auth/login",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify(data),
+    });
+    const payload=await response.json();
+    if(!response.ok) throw new Error(payload.error || "Sign-in failed.");
+    csrfToken=payload.csrf_token;
+    loginForm.elements.namedItem("password").value="";
+    showAuthenticatedWorkspace(payload.user);
+  } catch(error) {
+    setLoginMessage(error instanceof Error?error.message:"Unable to sign in.","error");
+  } finally {
+    loginButton.disabled=false;
+  }
+}
+
+async function signOut() {
+  const button=document.getElementById("logout-button");
+  button.disabled=true;
+  try {
+    const response=await apiFetch("/api/auth/logout",{method:"POST"});
+    if(!response.ok) throw new Error("Unable to sign out. Refresh the page and retry.");
+    showLoginScreen("You have signed out.");
+  } catch(error) {
+    setSavedMessage(error instanceof Error?error.message:"Unable to sign out.","error");
+  } finally {
+    button.disabled=false;
+  }
+}
+
+loginForm.addEventListener("submit",submitLogin);
+document.getElementById("logout-button").addEventListener("click",signOut);
 
 function valueOf(formData,name) {
   const value = Number(formData.get(name));
@@ -121,7 +222,7 @@ async function runSimulation(event) {
   document.getElementById("run-badge").textContent="RUNNING";
   try {
     const scenario=readScenario();
-    const response=await fetch("/api/simulate",{
+    const response=await apiFetch("/api/simulate",{
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(scenario),
     });
     const result=await response.json();
@@ -143,7 +244,7 @@ runSimulation();
 
 
 function postAnalysis(path,payload) {
-  return fetch(path,{
+  return apiFetch(path,{
     method:"POST",
     headers:{"Content-Type":"application/json"},
     body:JSON.stringify(payload),
@@ -267,6 +368,101 @@ function exportLatestResult() {
 }
 
 
+
+function setUserAdminMessage(value,state="") {
+  userAdminMessage.textContent=value;
+  userAdminMessage.className=state ? "form-message "+state : "form-message";
+}
+
+async function loadAdminUsers() {
+  try {
+    const response=await apiFetch("/api/users");
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error || "Unable to load user accounts.");
+    renderAdminUsers(data.users);
+  } catch(error) {
+    setUserAdminMessage(error instanceof Error?error.message:"Unable to load user accounts.","error");
+  }
+}
+
+function renderAdminUsers(users) {
+  usersBody.replaceChildren();
+  setText("user-count",users.length+" USERS");
+  for(const user of users) {
+    const row=document.createElement("tr");
+    const name=document.createElement("td");
+    name.textContent=user.username;
+    const roleCell=document.createElement("td");
+    const role=document.createElement("select");
+    role.setAttribute("aria-label","Role for "+user.username);
+    for(const value of ["admin","analyst","viewer"]) {
+      const option=document.createElement("option");
+      option.value=value;
+      option.textContent=value.charAt(0).toUpperCase()+value.slice(1);
+      role.append(option);
+    }
+    role.value=user.role;
+    role.disabled=!user.is_active;
+    role.addEventListener("change",()=>updateUser(user.id,{role:role.value}));
+    roleCell.append(role);
+    const status=document.createElement("td");
+    status.textContent=user.is_active ? "Active" : "Disabled";
+    const actionCell=document.createElement("td");
+    const action=document.createElement("button");
+    action.type="button";
+    action.className=user.is_active ? "danger-button" : "secondary-button";
+    action.textContent=user.is_active ? "Disable" : "Reactivate";
+    action.disabled=user.id===currentUser.id;
+    action.addEventListener("click",()=>updateUser(user.id,{is_active:!user.is_active}));
+    actionCell.append(action);
+    row.append(name,roleCell,status,actionCell);
+    usersBody.append(row);
+  }
+}
+
+async function updateUser(userId,changes) {
+  try {
+    const response=await apiFetch("/api/users/"+userId,{
+      method:"PUT",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify(changes),
+    });
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error || "Unable to update account.");
+    setUserAdminMessage("Account updated.","success");
+    await loadAdminUsers();
+  } catch(error) {
+    setUserAdminMessage(error instanceof Error?error.message:"Unable to update account.","error");
+    await loadAdminUsers();
+  }
+}
+
+async function createUser(event) {
+  event.preventDefault();
+  const button=document.getElementById("create-user-button");
+  button.disabled=true;
+  setUserAdminMessage("Creating account…");
+  try {
+    const payload=Object.fromEntries(new FormData(createUserForm).entries());
+    const response=await apiFetch("/api/users",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify(payload),
+    });
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error || "Unable to create account.");
+    createUserForm.reset();
+    setUserAdminMessage("Account "+data.user.username+" created. Share its initial password securely.","success");
+    await loadAdminUsers();
+  } catch(error) {
+    setUserAdminMessage(error instanceof Error?error.message:"Unable to create account.","error");
+  } finally {
+    button.disabled=false;
+  }
+}
+
+createUserForm.addEventListener("submit",createUser);
+
 function setSavedMessage(text, state="") {
   savedMessage.textContent = text;
   savedMessage.className = state ? "form-message "+state : "form-message";
@@ -288,7 +484,7 @@ async function loadSavedScenarios() {
   loading.textContent = "Loading saved scenarios…";
   savedList.append(loading);
   try {
-    const response = await fetch("/api/scenarios?"+parameters.toString(), {headers:{"Accept":"application/json"}});
+    const response = await apiFetch("/api/scenarios?"+parameters.toString(), {headers:{"Accept":"application/json"}});
     const data = await response.json();
     if(!response.ok) throw new Error(showRequestError(data,"Unable to load saved scenarios."));
     renderSavedScenarios(data);
@@ -380,7 +576,7 @@ async function persistScenario(asCopy=false) {
   const scenario=readScenario();
   const isUpdate=selectedScenarioId!==null && !asCopy;
   const path=isUpdate ? "/api/scenarios/"+selectedScenarioId : "/api/scenarios";
-  const response=await fetch(path,{
+  const response=await apiFetch(path,{
     method:isUpdate ? "PUT" : "POST",
     headers:{"Content-Type":"application/json","Accept":"application/json"},
     body:JSON.stringify({name,notes,scenario}),
@@ -426,7 +622,7 @@ async function saveScenarioCopy() {
 async function deleteSavedScenario(id,name) {
   if(!window.confirm("Delete the saved scenario '"+name+"'? This cannot be undone.")) return;
   try {
-    const response=await fetch("/api/scenarios/"+id,{method:"DELETE"});
+    const response=await apiFetch("/api/scenarios/"+id,{method:"DELETE"});
     if(!response.ok) {
       const data=await response.json();
       throw new Error(showRequestError(data,"Unable to delete this scenario."));
@@ -457,7 +653,7 @@ savedSearchInput.addEventListener("input",()=>{
     loadSavedScenarios();
   },250);
 });
-loadSavedScenarios();
+initializeAuth();
 
 compareButton.addEventListener("click",runComparison);
 sensitivityButton.addEventListener("click",runSensitivity);
