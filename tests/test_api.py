@@ -49,6 +49,8 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(body["status"], "ok")
             self.assertIn("compare", body["capabilities"])
+            self.assertIn("scenarios", body["capabilities"])
+            self.assertEqual(body["version"], "2.1.0")
 
     def test_static_dashboard_is_served_with_security_headers(self):
         with urlopen(self.base_url, timeout=3) as response:
