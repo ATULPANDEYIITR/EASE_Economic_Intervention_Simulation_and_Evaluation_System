@@ -81,7 +81,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --detach --name ease-ci --publish 127.0.0.1:8000:8000 ease:ci
+          docker volume create ease-ci-data >/dev/null
+          docker run --detach --name ease-ci --publish 127.0.0.1:8000:8000 \
+            --volume ease-ci-data:/data --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+            --cap-drop ALL --security-opt no-new-privileges ease:ci
           cleanup() {
             docker logs ease-ci || true
             docker rm --force ease-ci >/dev/null 2>&1 || true
@@ -91,7 +94,22 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8000/api/health \
               | python -c "import json,sys; assert json.load(sys.stdin)['status'] == 'ok'"; then
               echo "Container health endpoint is ready."
-              exit 0
+              curl --fail --silent --show-error --request POST \
+                --header "Content-Type: application/json" \
+                --data '{"name":"CI persistence check","scenario":{"replications":50}}' \
+                http://127.0.0.1:8000/api/scenarios \
+                | python -c "import json,sys; assert json.load(sys.stdin)['scenario']['name'] == 'CI persistence check'"
+              docker restart ease-ci >/dev/null
+              for persistence_attempt in $(seq 1 15); do
+                if curl --fail --silent http://127.0.0.1:8000/api/scenarios?q=CI%20persistence%20check \
+                  | python -c "import json,sys; payload=json.load(sys.stdin); assert payload['total'] == 1 and payload['items'][0]['name'] == 'CI persistence check'"; then
+                  echo "Saved scenario survived a container restart."
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "Saved scenario did not survive the container restart."
+              exit 1
             fi
             sleep 2
           done
