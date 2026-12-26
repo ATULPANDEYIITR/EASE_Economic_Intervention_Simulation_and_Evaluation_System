@@ -154,7 +154,7 @@ class ApiIntegrationTests(unittest.TestCase):
         blocker = socket.create_connection(("127.0.0.1", server.server_port), timeout=2)
         try:
             # Leave the first request header incomplete so it holds the only worker.
-            blocker.sendall(b"GET /api/health HTTP/1.1\\r\\nHost: localhost\\r\\n")
+            blocker.sendall(b"GET /api/health HTTP/1.1\r\nHost: localhost\r\n")
             time.sleep(0.6)
             with self.assertRaises(HTTPError) as error:
                 urlopen(f"http://127.0.0.1:{server.server_port}/api/health", timeout=3)
