@@ -166,6 +166,19 @@ class ApiIntegrationTests(unittest.TestCase):
             server.server_close()
             thread.join(timeout=2)
 
+
+    def test_extremely_long_content_length_is_rejected(self):
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=3) as client:
+            request = (
+                b"POST /api/simulate HTTP/1.0\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: " + b"9" * 5000 + b"\r\n\r\n"
+            )
+            client.sendall(request)
+            response = client.recv(4096)
+        self.assertTrue(response.startswith(b"HTTP/1.0 413"))
+
     def test_server_rejects_invalid_worker_limit(self):
         with self.assertRaises(ValueError):
             create_server("127.0.0.1", 0, max_workers=0)
