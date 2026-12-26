@@ -97,6 +97,16 @@ class ScenarioStore:
             "updated_at": row["updated_at"],
         }
 
+
+    def health_check(self) -> dict[str, int | str]:
+        """Check that the configured database is readable and the schema is supported."""
+        with self._connect() as connection:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            connection.execute("SELECT COUNT(*) FROM saved_scenarios").fetchone()
+        if version != 1:
+            raise RuntimeError(f"Unsupported scenario database schema version: {version}.")
+        return {"status": "ok", "schema_version": version}
+
     def create(
         self, name: str, notes: str, scenario: Mapping[str, Any]
     ) -> dict[str, Any]:
