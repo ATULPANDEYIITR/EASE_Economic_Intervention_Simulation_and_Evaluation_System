@@ -77,6 +77,14 @@ class AuthServiceTests(unittest.TestCase):
         self.assertIsNone(self.auth.get_session(token))
         self.assertIsNone(self.auth.authenticate("disabled-user", "DisabledPassword#2026"))
 
+
+    def test_role_change_invalidates_existing_sessions(self):
+        user = self.auth.create_user("role-change", "RoleChangePassword#2026", "analyst")
+        token, _, _ = self.auth.create_session(user["id"])
+        updated = self.auth.update_user(user["id"], role="viewer")
+        self.assertEqual(updated["role"], "viewer")
+        self.assertIsNone(self.auth.get_session(token))
+
     def test_password_reset_invalidates_all_existing_sessions(self):
         user = self.auth.create_user("reset-user", "OriginalPassword#2026", "analyst")
         token, _, _ = self.auth.create_session(user["id"])
