@@ -194,7 +194,11 @@ class EASERequestHandler(BaseHTTPRequestHandler):
 
         try:
             raw_body = self.rfile.read(content_length)
-            payload = json.loads(\n                raw_body.decode("utf-8"),\n                object_pairs_hook=_unique_json_object,\n                parse_constant=_reject_json_constant,\n            )
+            payload = json.loads(
+                raw_body.decode("utf-8"),
+                object_pairs_hook=_unique_json_object,
+                parse_constant=_reject_json_constant,
+            )
             if route == "/api/simulate":
                 if isinstance(payload, dict) and "scenario" in payload:
                     if set(payload) != {"scenario"}:
