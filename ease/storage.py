@@ -145,6 +145,8 @@ class ScenarioStore:
         with self._connect() as connection:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             connection.execute("SELECT COUNT(*) FROM saved_scenarios").fetchone()
+            connection.execute("SELECT COUNT(*) FROM users").fetchone()
+            connection.execute("SELECT COUNT(*) FROM user_sessions").fetchone()
         if version != SUPPORTED_SCHEMA_VERSION:
             raise RuntimeError(f"Unsupported scenario database schema version: {version}.")
         return {"status": "ok", "schema_version": version}
