@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -15,7 +16,69 @@ from .models import Scenario, ScenarioError
 
 LOGGER = logging.getLogger("ease.api")
 MAX_REQUEST_BYTES = 64 * 1024
+MAX_WORKERS = 16
+REQUEST_TIMEOUT_SECONDS = 10.0
 DEFAULT_WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build a JSON object while rejecting ambiguous duplicate properties."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON property: {key}.")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> None:
+    """Reject JavaScript-style NaN and Infinity tokens, which are not JSON."""
+    raise ValueError(f"Invalid JSON numeric constant: {value}.")
+
+
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Threaded server with a finite worker budget and bounded accept backlog."""
+
+    request_queue_size = 32
+    daemon_threads = True
+
+    def __init__(self, server_address: tuple[str, int], handler_class: type, *, max_workers: int):
+        if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
+            raise ValueError("max_workers must be a positive integer.")
+        self._worker_slots = BoundedSemaphore(max_workers)
+        super().__init__(server_address, handler_class)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self._worker_slots.acquire(blocking=False):
+            body = b'{"error":"Server is busy. Try again shortly."}'
+            response = (
+                b"HTTP/1.1 503 Service Unavailable\\r\\n"
+                b"Content-Type: application/json; charset=utf-8\\r\\n"
+                b"Cache-Control: no-store\\r\\n"
+                b"X-Content-Type-Options: nosniff\\r\\n"
+                + f"Content-Length: {len(body)}\\r\\n".encode("ascii")
+                + b"Retry-After: 1\\r\\n"
+                + b"Connection: close\\r\\n\\r\\n"
+                + body
+            )
+            try:
+                request.settimeout(1.0)
+                request.sendall(response)
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._worker_slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._worker_slots.release()
 
 
 class EASERequestHandler(BaseHTTPRequestHandler):
@@ -23,6 +86,10 @@ class EASERequestHandler(BaseHTTPRequestHandler):
 
     server_version = "EASE"
     sys_version = ""
+
+    def setup(self) -> None:
+        super().setup()
+        self.connection.settimeout(REQUEST_TIMEOUT_SECONDS)
 
     def __init__(self, *args: Any, web_root: Path = DEFAULT_WEB_ROOT, **kwargs: Any):
         self.web_root = web_root.resolve()
@@ -106,11 +173,18 @@ class EASERequestHandler(BaseHTTPRequestHandler):
         if content_type.split(";", 1)[0].strip().lower() != "application/json":
             self._send_json(415, {"error": "Content-Type must be application/json."})
             return
-        try:
-            content_length = int(self.headers.get("Content-Length", ""))
-        except ValueError:
-            self._send_json(400, {"error": "A valid Content-Length header is required."})
+        if self.headers.get("Transfer-Encoding") is not None:
+            self._send_json(400, {"error": "Transfer-Encoding is not supported."})
             return
+        content_lengths = self.headers.get_all("Content-Length", [])
+        if (
+            len(content_lengths) != 1
+            or not content_lengths[0].isascii()
+            or not content_lengths[0].isdecimal()
+        ):
+            self._send_json(400, {"error": "Exactly one valid Content-Length header is required."})
+            return
+        content_length = int(content_lengths[0])
         if content_length < 1:
             self._send_json(400, {"error": "Request body must not be empty."})
             return
@@ -120,7 +194,7 @@ class EASERequestHandler(BaseHTTPRequestHandler):
 
         try:
             raw_body = self.rfile.read(content_length)
-            payload = json.loads(raw_body.decode("utf-8"))
+            payload = json.loads(\n                raw_body.decode("utf-8"),\n                object_pairs_hook=_unique_json_object,\n                parse_constant=_reject_json_constant,\n            )
             if route == "/api/simulate":
                 if isinstance(payload, dict) and "scenario" in payload:
                     if set(payload) != {"scenario"}:
@@ -168,11 +242,11 @@ class EASERequestHandler(BaseHTTPRequestHandler):
 
 def create_server(
     host: str = "127.0.0.1", port: int = 8000,
-    web_root: Path = DEFAULT_WEB_ROOT,
+    web_root: Path = DEFAULT_WEB_ROOT, *, max_workers: int = MAX_WORKERS,
 ) -> ThreadingHTTPServer:
-    """Create an HTTP server; the caller controls its lifecycle."""
+    """Create a bounded HTTP server; the caller controls its lifecycle."""
     handler = partial(EASERequestHandler, web_root=web_root)
-    return ThreadingHTTPServer((host, port), handler)
+    return BoundedThreadingHTTPServer((host, port), handler, max_workers=max_workers)
 
 
 def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
