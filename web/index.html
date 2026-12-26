@@ -190,6 +190,18 @@
           <table class="analysis-table"><thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody id="users-body"></tbody></table>
         </div>
       </section>
+      <dialog class="reset-password-dialog" id="reset-password-dialog" aria-labelledby="reset-password-title">
+        <form id="reset-password-form">
+          <h2 id="reset-password-title">Reset account password</h2>
+          <p>Set a new temporary password. Existing sessions for this account will be revoked.</p>
+          <input type="hidden" name="user_id">
+          <label class="field"><span>New temporary password</span><input name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></label>
+          <div class="saved-form-actions">
+            <button class="secondary-button" id="cancel-password-reset" type="button">Cancel</button>
+            <button class="primary-button" id="confirm-password-reset" type="submit">Reset password</button>
+          </div>
+        </form>
+      </dialog>
       <footer class="footer"><span>© 2026 EASE · ECONOMIC INTERVENTION SIMULATION &amp; EVALUATION SYSTEM</span><span>LOCAL-FIRST · REPRODUCIBLE · OPEN MODEL</span></footer>
     </main>
   </div>
