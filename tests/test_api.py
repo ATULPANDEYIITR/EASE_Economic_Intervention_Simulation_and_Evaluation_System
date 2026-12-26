@@ -383,6 +383,14 @@ class ApiIntegrationTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             self._request_as(token_b, csrf_b, "DELETE", f"/api/scenarios/{scenario_id}")
         self.assertEqual(error.exception.code, 404)
+        with self.assertRaises(HTTPError) as error:
+            self._request_as(token_b, csrf_b, "PUT", f"/api/scenarios/{scenario_id}", {
+                "name": "Attempted takeover", "scenario": {"replications": 50},
+            })
+        self.assertEqual(error.exception.code, 404)
+
+        with self._request_as(self.session_token, self.csrf_token, "GET", f"/api/scenarios/{scenario_id}") as response:
+            self.assertEqual(json.loads(response.read())["scenario"]["name"], "Analyst A private policy")
 
         with self._request_as(viewer_token, viewer_csrf, "GET", "/api/scenarios") as response:
             self.assertEqual(json.loads(response.read())["total"], 0)
@@ -390,6 +398,14 @@ class ApiIntegrationTests(unittest.TestCase):
             self._request_as(viewer_token, viewer_csrf, "POST", "/api/scenarios", {
                 "name": "Viewer write attempt", "scenario": {"replications": 50},
             })
+        self.assertEqual(error.exception.code, 403)
+        with self.assertRaises(HTTPError) as error:
+            self._request_as(viewer_token, viewer_csrf, "PUT", f"/api/scenarios/{scenario_id}", {
+                "name": "Viewer attempted update", "scenario": {"replications": 50},
+            })
+        self.assertEqual(error.exception.code, 403)
+        with self.assertRaises(HTTPError) as error:
+            self._request_as(viewer_token, viewer_csrf, "DELETE", f"/api/scenarios/{scenario_id}")
         self.assertEqual(error.exception.code, 403)
         with self._request_as(viewer_token, viewer_csrf, "POST", "/api/simulate", {
             "replications": 50,
@@ -415,6 +431,33 @@ class ApiIntegrationTests(unittest.TestCase):
         )
         with self.assertRaises(HTTPError) as error:
             raw_urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 401)
+
+
+    def test_admin_self_role_change_revokes_session_and_clears_cookie(self):
+        secondary_admin = self.auth.create_user(
+            "secondary-admin", "SecondaryAdmin#Password2026", "admin",
+        )
+        token, csrf, _ = self.auth.create_session(secondary_admin["id"])
+        request = Request(
+            f"{self.base_url}/api/users/{secondary_admin['id']}",
+            data=json.dumps({"role": "analyst"}).encode(),
+            headers={
+                "Cookie": f"ease_session={token}",
+                "X-CSRF-Token": csrf,
+                "Content-Type": "application/json",
+            },
+            method="PUT",
+        )
+        with raw_urlopen(request, timeout=3) as response:
+            body = json.loads(response.read())
+            self.assertTrue(body["reauthentication_required"])
+            self.assertIn("Max-Age=0", response.headers["Set-Cookie"])
+        with self.assertRaises(HTTPError) as error:
+            raw_urlopen(Request(
+                f"{self.base_url}/api/auth/me",
+                headers={"Cookie": f"ease_session={token}"},
+            ), timeout=3)
         self.assertEqual(error.exception.code, 401)
 
     def test_non_admin_cannot_access_user_management(self):
