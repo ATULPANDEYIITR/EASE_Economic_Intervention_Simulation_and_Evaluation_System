@@ -1,5 +1,24 @@
 # EASE progress log
 
+## 2026-12-26 EASE 2.2 authentication and authorization
+
+### Implemented on `feat/api-hardening-container-safety`
+
+- Migrated SQLite schema from version 1 to 2, adding `users`, `user_sessions`, and `saved_scenarios.owner_user_id` with supporting indexes.
+- Added safe migration of existing version-1 databases. The first administrator provisioned after migration adopts legacy scenarios with no owner.
+- Added password hashing using salted scrypt, username/password validation, generic invalid-credential responses, and 10-failed-attempts-per-IP/60-second in-process sign-in throttling.
+- Added opaque random 12-hour sessions; only SHA-256 session token hashes are stored. Logout, deactivation, and password reset revoke sessions.
+- Added HttpOnly/SameSite=Strict cookies and optional Secure cookie mode for HTTPS-terminated deployments.
+- Protected POST/PUT/DELETE API operations with a synchronizer CSRF token.
+- Added administrator, analyst, and viewer authorization. Analysts can manage their own scenarios; viewers are read-only; administrators can manage accounts and all scenarios.
+- Added protection against demoting/disabling the last active administrator.
+- Added `python main.py users create` and `python main.py users list` for out-of-band account provisioning; public account registration is disabled.
+- Added dashboard sign-in, sign-out, role-specific scenario controls, administrator account creation, role changes, account activation/deactivation, and password reset.
+- Added tests for authentication, session revocation, CSRF, role permissions, cross-user scenario isolation, password policy, login throttling, last-admin protection, and version-1 database migration.
+- Updated API, CLI, and CMake version metadata to 2.2.0 and documented secure deployment configuration.
+- EASE 2.2 CI is pending on the current PR head; no new test pass is claimed until GitHub Actions completes.
+
+
 ## 2026-12-26 EASE 2.1 application development
 
 ### Implemented on `feat/api-hardening-container-safety`
