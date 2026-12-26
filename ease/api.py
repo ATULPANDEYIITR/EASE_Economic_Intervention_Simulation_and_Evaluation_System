@@ -184,6 +184,9 @@ class EASERequestHandler(BaseHTTPRequestHandler):
         ):
             self._send_json(400, {"error": "Exactly one valid Content-Length header is required."})
             return
+        if len(content_lengths[0]) > len(str(MAX_REQUEST_BYTES)):
+            self._send_json(413, {"error": "Request body exceeds the 64 KiB limit."})
+            return
         content_length = int(content_lengths[0])
         if content_length < 1:
             self._send_json(400, {"error": "Request body must not be empty."})
