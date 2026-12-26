@@ -91,7 +91,7 @@ All monetary values must use the same currency unit and time basis. The dashboar
 | `uptake_concentration` | Beta-distribution concentration; higher means less variation | 2 to 10,000 |
 | `seed` | Pseudorandom seed | Integer from 0 to 4,294,967,295 |
 
-The API accepts the same fields as JSON. It rejects unknown properties, non-finite numbers, invalid ranges, non-UTF-8 payloads, and request bodies larger than 64 KiB.
+The API accepts the same fields as JSON. It rejects unknown properties, duplicate object keys, non-standard `NaN`/`Infinity` tokens, non-finite numbers, invalid ranges, non-UTF-8 payloads, ambiguous request framing, and request bodies larger than 64 KiB.
 
 ## Model and interpretation
 
@@ -253,7 +253,7 @@ Build and run the included container:
 
 ```bash
 docker build -t ease:local .
-docker run --rm -p 8000:8000 ease:local
+docker run --rm -p 127.0.0.1:8000:8000 ease:local
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The image runs as a non-root user, includes a health check, and has no third-party Python runtime dependencies. No hosted deployment or paid service is required.
@@ -264,7 +264,9 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The image runs as a non-roo
 - The API accepts JSON only and caps request bodies at 64 KiB.
 - Static-file paths are resolved and constrained to the `web/` directory.
 - Responses include basic browser security headers and a restrictive content security policy.
-- The server does not implement authentication, rate limiting, TLS termination, or multi-user access control. Do not expose it directly to the public internet.
+- The server caps active request workers at 16, limits the socket read time to 10 seconds, and returns HTTP 503 with `Retry-After` when all workers are occupied.
+- The server does not implement authentication, per-client rate limiting, TLS termination, or multi-user access control. Do not expose it directly to the public internet.
+- The container listens on all interfaces inside its network namespace for Docker bridge access. Publish the host port only on loopback (`127.0.0.1:8000:8000`); avoid `-p 8000:8000`, which may expose the unauthenticated service on other host interfaces.
 - Never commit `.env` files, credentials, survey data containing personal information, or sensitive administrative records.
 
 ## Troubleshooting
