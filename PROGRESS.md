@@ -16,7 +16,7 @@
 - Added dashboard sign-in, sign-out, role-specific scenario controls, administrator account creation, role changes, account activation/deactivation, and password reset.
 - Added tests for authentication, session revocation, CSRF, role permissions, cross-user scenario isolation, password policy, login throttling, last-admin protection, and version-1 database migration.
 - Updated API, CLI, and CMake version metadata to 2.2.0 and documented secure deployment configuration.
-- EASE 2.2 CI is pending on the current PR head; no new test pass is claimed until GitHub Actions completes.
+- EASE 2.2 GitHub Actions run `51929699615` completed successfully on commit `27a72f2c832989a7ff0f50cf5018ac9857a6982e`: all 7 jobs passed (Python 3.10, 3.11, 3.12, 3.13; C++17; repository hygiene; authenticated container build/health/restart-persistence).
 
 
 ## 2026-12-26 EASE 2.1 application development
