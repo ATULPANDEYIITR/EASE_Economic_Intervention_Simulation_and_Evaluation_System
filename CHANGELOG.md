@@ -5,6 +5,10 @@ All notable changes to EASE are documented here.
 ## [Unreleased]
 
 ### Added
+- Administrator-provisioned user accounts with analyst/viewer/admin roles and per-user saved-scenario ownership.
+- Signed-in dashboard, account administration, password reset, session logout and CSRF-protected state changes.
+- SQLite schema version 2 migration for users, sessions, and scenario ownership.
+- CLI commands to create and list local user accounts.
 - SQLite-backed saved scenario library with create, search, pagination, read, update, and delete operations.
 - Responsive dashboard workspace for loading, updating, copying, searching, and deleting saved policy designs.
 - Docker Compose deployment with persistent named storage and a restricted container runtime.
@@ -12,6 +16,8 @@ All notable changes to EASE are documented here.
 - Deployment operations guide and SQLite backup instructions.
 
 ### Security and reliability
+- Salted scrypt password hashing, opaque hashed session tokens, 12-hour expiry, session revocation, and an in-process failed-login limit.
+- HttpOnly/SameSite cookies, optional Secure cookie mode, CSRF verification, and last-active-administrator protection.
 - Bound HTTP request concurrency to 16 workers and added a 10-second socket inactivity timeout.
 - Reject duplicate JSON object properties, non-standard numeric constants, transfer-encoding requests, and ambiguous or excessively long content-length headers.
 - Return a retryable HTTP 503 response when the worker budget is exhausted.
