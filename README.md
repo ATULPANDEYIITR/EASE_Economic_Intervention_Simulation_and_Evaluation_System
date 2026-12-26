@@ -161,14 +161,16 @@ The 5th and 95th percentiles describe the modelled distribution across the confi
 ```text
 Browser dashboard (web/)
         |
-        | HTTP / JSON
+        | HttpOnly session cookie + CSRF / HTTP JSON
+        v
+Authentication and role checks (ease/auth.py)
+        |
         v
 Python standard-library HTTP server (ease/api.py)
         |
-        v
-Scenario validation (ease/models.py)
+        +---- Scenario validation (ease/models.py)
         |
-        +---- Persistent scenario library (SQLite, ease/storage.py)
+        +---- Owner-scoped scenario library (SQLite, ease/storage.py)
         |
         v
 Monte Carlo evaluation engine (ease/engine.py)
