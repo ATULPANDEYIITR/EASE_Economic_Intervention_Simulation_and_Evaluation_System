@@ -9,8 +9,19 @@ const message = document.querySelector("#form-message");
 const compareButton = document.querySelector("#compare-button");
 const sensitivityButton = document.querySelector("#sensitivity-button");
 const exportButton = document.querySelector("#export-button");
+const savedForm = document.querySelector("#saved-scenario-form");
+const savedMessage = document.querySelector("#saved-message");
+const savedList = document.querySelector("#saved-scenarios-list");
+const savedSearchInput = document.querySelector("#saved-search-input");
+const savedPreviousButton = document.querySelector("#saved-previous");
+const savedNextButton = document.querySelector("#saved-next");
+const saveCopyButton = document.querySelector("#save-copy-button");
 const advancedMessage = document.querySelector("#advanced-message");
 let lastResult = null;
+let selectedScenarioId = null;
+let savedPage = 0;
+let savedSearchTimer = null;
+const SAVED_PAGE_SIZE = 10;
 
 function valueOf(formData,name) {
   const value = Number(formData.get(name));
@@ -254,6 +265,199 @@ function exportLatestResult() {
   link.remove();
   window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+
+
+function setSavedMessage(text, state="") {
+  savedMessage.textContent = text;
+  savedMessage.className = state ? "form-message "+state : "form-message";
+}
+
+function showRequestError(data, fallback) {
+  return data && typeof data.error === "string" ? data.error : fallback;
+}
+
+async function loadSavedScenarios() {
+  const parameters = new URLSearchParams({
+    limit: String(SAVED_PAGE_SIZE),
+    offset: String(savedPage*SAVED_PAGE_SIZE),
+    q: savedSearchInput.value.trim(),
+  });
+  savedList.replaceChildren();
+  const loading = document.createElement("p");
+  loading.className = "saved-empty";
+  loading.textContent = "Loading saved scenarios…";
+  savedList.append(loading);
+  try {
+    const response = await fetch("/api/scenarios?"+parameters.toString(), {headers:{"Accept":"application/json"}});
+    const data = await response.json();
+    if(!response.ok) throw new Error(showRequestError(data,"Unable to load saved scenarios."));
+    renderSavedScenarios(data);
+  } catch(error) {
+    savedList.replaceChildren();
+    const failure = document.createElement("p");
+    failure.className = "saved-empty error-text";
+    failure.textContent = error instanceof Error ? error.message : "Unable to load saved scenarios.";
+    savedList.append(failure);
+  }
+}
+
+function renderSavedScenarios(data) {
+  savedList.replaceChildren();
+  setText("saved-count", data.total+" SAVED");
+  setText("saved-total", data.total+" result"+(data.total===1?"":"s"));
+  const pageCount = Math.max(1,Math.ceil(data.total/SAVED_PAGE_SIZE));
+  setText("saved-page-label","Page "+(savedPage+1)+" of "+pageCount);
+  savedPreviousButton.disabled = savedPage===0;
+  savedNextButton.disabled = (savedPage+1)*SAVED_PAGE_SIZE>=data.total;
+
+  if(data.items.length===0) {
+    const empty=document.createElement("p");
+    empty.className="saved-empty";
+    empty.textContent=data.query ? "No saved scenarios match this search." : "No saved scenarios yet. Save your first policy design above.";
+    savedList.append(empty);
+    return;
+  }
+
+  for(const record of data.items) {
+    const item=document.createElement("article");
+    item.className="saved-item";
+    const details=document.createElement("div");
+    details.className="saved-item-details";
+    const title=document.createElement("h3");
+    title.textContent=record.name;
+    const note=document.createElement("p");
+    note.textContent=record.notes || "No notes";
+    const meta=document.createElement("small");
+    const date=new Date(record.updated_at);
+    meta.textContent="Updated "+(Number.isNaN(date.getTime()) ? record.updated_at : date.toLocaleString("en-IN"));
+    details.append(title,note,meta);
+
+    const controls=document.createElement("div");
+    controls.className="saved-item-actions";
+    const loadButton=document.createElement("button");
+    loadButton.className="secondary-button";
+    loadButton.type="button";
+    loadButton.textContent="Load";
+    loadButton.setAttribute("aria-label","Load "+record.name);
+    loadButton.addEventListener("click",()=>applySavedScenario(record));
+    const deleteButton=document.createElement("button");
+    deleteButton.className="danger-button";
+    deleteButton.type="button";
+    deleteButton.textContent="Delete";
+    deleteButton.setAttribute("aria-label","Delete "+record.name);
+    deleteButton.addEventListener("click",()=>deleteSavedScenario(record.id,record.name));
+    controls.append(loadButton,deleteButton);
+    item.append(details,controls);
+    savedList.append(item);
+  }
+}
+
+function applySavedScenario(record) {
+  const scenario=record.scenario;
+  const displayValues={
+    ...scenario,
+    take_up_rate:scenario.take_up_rate*100,
+    eligible_share:scenario.eligible_share*100,
+    administration_rate:scenario.administration_rate*100,
+    income_volatility:scenario.income_volatility*100,
+  };
+  for(const [name,value] of Object.entries(displayValues)) {
+    const field=form.elements.namedItem(name);
+    if(field) field.value=String(value);
+  }
+  savedForm.elements.namedItem("name").value=record.name;
+  savedForm.elements.namedItem("notes").value=record.notes || "";
+  selectedScenarioId=record.id;
+  document.getElementById("save-scenario-button").textContent="Update selected design";
+  setSavedMessage("Loaded "+record.name+". Run it again or update the saved design.","success");
+  runSimulation();
+  document.getElementById("scenario").scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+async function persistScenario(asCopy=false) {
+  const name=savedForm.elements.namedItem("name").value.trim();
+  const notes=savedForm.elements.namedItem("notes").value.trim();
+  const scenario=readScenario();
+  const isUpdate=selectedScenarioId!==null && !asCopy;
+  const path=isUpdate ? "/api/scenarios/"+selectedScenarioId : "/api/scenarios";
+  const response=await fetch(path,{
+    method:isUpdate ? "PUT" : "POST",
+    headers:{"Content-Type":"application/json","Accept":"application/json"},
+    body:JSON.stringify({name,notes,scenario}),
+  });
+  const data=await response.json();
+  if(!response.ok) throw new Error(showRequestError(data,"Unable to save this scenario."));
+  selectedScenarioId=data.scenario.id;
+  document.getElementById("save-scenario-button").textContent="Update selected design";
+  setSavedMessage(isUpdate ? "Saved design updated." : "Scenario saved to the local library.","success");
+  await loadSavedScenarios();
+}
+
+async function saveScenario(event) {
+  event.preventDefault();
+  const button=document.getElementById("save-scenario-button");
+  button.disabled=true;
+  setSavedMessage("Saving scenario…");
+  try {
+    await persistScenario(false);
+  } catch(error) {
+    setSavedMessage(error instanceof Error?error.message:"Unable to save this scenario.","error");
+  } finally {
+    button.disabled=false;
+  }
+}
+
+async function saveScenarioCopy() {
+  saveCopyButton.disabled=true;
+  setSavedMessage("Saving a new scenario copy…");
+  const previousId=selectedScenarioId;
+  selectedScenarioId=null;
+  try {
+    await persistScenario(true);
+    if(previousId!==null) setSavedMessage("A new copy was saved. The original design was not changed.","success");
+  } catch(error) {
+    selectedScenarioId=previousId;
+    setSavedMessage(error instanceof Error?error.message:"Unable to save this scenario copy.","error");
+  } finally {
+    saveCopyButton.disabled=false;
+  }
+}
+
+async function deleteSavedScenario(id,name) {
+  if(!window.confirm("Delete the saved scenario '"+name+"'? This cannot be undone.")) return;
+  try {
+    const response=await fetch("/api/scenarios/"+id,{method:"DELETE"});
+    if(!response.ok) {
+      const data=await response.json();
+      throw new Error(showRequestError(data,"Unable to delete this scenario."));
+    }
+    if(selectedScenarioId===id) {
+      selectedScenarioId=null;
+      document.getElementById("save-scenario-button").textContent="Save current design";
+      setSavedMessage("The selected saved scenario was deleted.");
+    }
+    await loadSavedScenarios();
+  } catch(error) {
+    setSavedMessage(error instanceof Error?error.message:"Unable to delete this scenario.","error");
+  }
+}
+
+savedForm.addEventListener("submit",saveScenario);
+saveCopyButton.addEventListener("click",saveScenarioCopy);
+savedPreviousButton.addEventListener("click",()=>{
+  if(savedPage>0) { savedPage-=1; loadSavedScenarios(); }
+});
+savedNextButton.addEventListener("click",()=>{
+  savedPage+=1; loadSavedScenarios();
+});
+savedSearchInput.addEventListener("input",()=>{
+  window.clearTimeout(savedSearchTimer);
+  savedSearchTimer=window.setTimeout(()=>{
+    savedPage=0;
+    loadSavedScenarios();
+  },250);
+});
+loadSavedScenarios();
 
 compareButton.addEventListener("click",runComparison);
 sensitivityButton.addEventListener("click",runSensitivity);
