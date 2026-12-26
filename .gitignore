@@ -51,3 +51,8 @@ Makefile
 
 # Local test and editor files
 .pyright/
+
+# Local scenario database and SQLite write-ahead log files
+data/*.sqlite3
+data/*.sqlite3-shm
+data/*.sqlite3-wal
