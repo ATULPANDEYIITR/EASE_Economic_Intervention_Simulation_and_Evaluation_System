@@ -6,9 +6,11 @@ import time
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import Request, urlopen as raw_urlopen
 
 from ease.api import create_server
+from ease.auth import AuthService
+from ease.storage import ScenarioStore
 
 
 class ApiIntegrationTests(unittest.TestCase):
@@ -16,6 +18,10 @@ class ApiIntegrationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.temporary_directory = tempfile.TemporaryDirectory()
         database_path = Path(cls.temporary_directory.name) / "ease.sqlite3"
+        cls.store = ScenarioStore(database_path)
+        cls.auth = AuthService(cls.store)
+        cls.admin = cls.auth.create_user("test-admin", "StrongTestAdmin#2026", "admin")
+        cls.session_token, cls.csrf_token, _ = cls.auth.create_session(cls.admin["id"])
         cls.server = create_server("127.0.0.1", 0, database_path=database_path)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -28,12 +34,32 @@ class ApiIntegrationTests(unittest.TestCase):
         cls.thread.join(timeout=2)
         cls.temporary_directory.cleanup()
 
+    def _open(self, request, timeout=3):
+        if isinstance(request, str):
+            request = Request(request)
+        request.add_header("Cookie", f"ease_session={self.session_token}")
+        if request.get_method() in {"POST", "PUT", "DELETE"} and not request.full_url.endswith("/api/auth/login"):
+            request.add_header("X-CSRF-Token", self.csrf_token)
+        return raw_urlopen(request, timeout=timeout)
+
+    def _request_as(self, token, csrf_token, method, path, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        headers = {"Cookie": f"ease_session={token}"}
+        if method in {"POST", "PUT", "DELETE"}:
+            headers["X-CSRF-Token"] = csrf_token
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        request = Request(
+            f"{self.base_url}{path}", data=data, headers=headers, method=method,
+        )
+        return raw_urlopen(request, timeout=5)
+
     def _request_json(self, method, path, body):
         request = Request(
             f"{self.base_url}{path}", data=json.dumps(body).encode(),
             headers={"Content-Type": "application/json"}, method=method,
         )
-        with urlopen(request, timeout=8) as response:
+        with self._open(request, timeout=8) as response:
             payload = json.loads(response.read()) if response.length != 0 else {}
             return response.status, payload
 
@@ -44,18 +70,19 @@ class ApiIntegrationTests(unittest.TestCase):
         return self._request_json("PUT", path, body)
 
     def test_health_endpoint(self):
-        with urlopen(f"{self.base_url}/api/health", timeout=3) as response:
+        with self._open(f"{self.base_url}/api/health", timeout=3) as response:
             body = json.loads(response.read())
             self.assertEqual(response.status, 200)
             self.assertEqual(body["status"], "ok")
             self.assertIn("compare", body["capabilities"])
             self.assertIn("scenarios", body["capabilities"])
+            self.assertIn("authentication", body["capabilities"])
             self.assertEqual(body["version"], "2.1.0")
             self.assertEqual(body["storage"]["status"], "ok")
-            self.assertEqual(body["storage"]["schema_version"], 1)
+            self.assertEqual(body["storage"]["schema_version"], 2)
 
     def test_static_dashboard_is_served_with_security_headers(self):
-        with urlopen(self.base_url, timeout=3) as response:
+        with self._open(self.base_url, timeout=3) as response:
             content = response.read().decode("utf-8")
             self.assertEqual(response.status, 200)
             self.assertIn("EASE", content)
@@ -97,7 +124,7 @@ class ApiIntegrationTests(unittest.TestCase):
             headers={"Content-Type": "application/json"}, method="POST",
         )
         with self.assertRaises(HTTPError) as error:
-            urlopen(request, timeout=3)
+            self._open(request, timeout=3)
         self.assertEqual(error.exception.code, 400)
 
     def test_invalid_json_returns_400(self):
@@ -106,7 +133,7 @@ class ApiIntegrationTests(unittest.TestCase):
             headers={"Content-Type": "application/json"}, method="POST",
         )
         with self.assertRaises(HTTPError) as error:
-            urlopen(request, timeout=3)
+            self._open(request, timeout=3)
         self.assertEqual(error.exception.code, 400)
 
     def test_invalid_scenario_returns_400(self):
@@ -116,7 +143,7 @@ class ApiIntegrationTests(unittest.TestCase):
             headers={"Content-Type": "application/json"}, method="POST",
         )
         with self.assertRaises(HTTPError) as error:
-            urlopen(request, timeout=3)
+            self._open(request, timeout=3)
         self.assertEqual(error.exception.code, 400)
 
     def test_wrong_content_type_returns_415(self):
@@ -125,7 +152,7 @@ class ApiIntegrationTests(unittest.TestCase):
             headers={"Content-Type": "text/plain"}, method="POST",
         )
         with self.assertRaises(HTTPError) as error:
-            urlopen(request, timeout=3)
+            self._open(request, timeout=3)
         self.assertEqual(error.exception.code, 415)
 
     def test_oversized_request_returns_413(self):
@@ -134,12 +161,12 @@ class ApiIntegrationTests(unittest.TestCase):
             headers={"Content-Type": "application/json"}, method="POST",
         )
         with self.assertRaises(HTTPError) as error:
-            urlopen(request, timeout=3)
+            self._open(request, timeout=3)
         self.assertEqual(error.exception.code, 413)
 
     def test_unknown_api_route_returns_404(self):
         with self.assertRaises(HTTPError) as error:
-            urlopen(f"{self.base_url}/api/unknown", timeout=3)
+            self._open(f"{self.base_url}/api/unknown", timeout=3)
         self.assertEqual(error.exception.code, 404)
 
 
@@ -150,7 +177,7 @@ class ApiIntegrationTests(unittest.TestCase):
             headers={"Content-Type": "application/json"}, method="POST",
         )
         with self.assertRaises(HTTPError) as error:
-            urlopen(request, timeout=3)
+            self._open(request, timeout=3)
         self.assertEqual(error.exception.code, 400)
 
     def test_nonstandard_json_numeric_constants_are_rejected(self):
@@ -160,7 +187,7 @@ class ApiIntegrationTests(unittest.TestCase):
             headers={"Content-Type": "application/json"}, method="POST",
         )
         with self.assertRaises(HTTPError) as error:
-            urlopen(request, timeout=3)
+            self._open(request, timeout=3)
         self.assertEqual(error.exception.code, 400)
 
     def test_server_returns_503_when_worker_limit_is_reached(self):
@@ -173,7 +200,7 @@ class ApiIntegrationTests(unittest.TestCase):
             blocker.sendall(b"GET /api/health HTTP/1.1\r\nHost: localhost\r\n")
             time.sleep(0.6)
             with self.assertRaises(HTTPError) as error:
-                urlopen(f"http://127.0.0.1:{server.server_port}/api/health", timeout=3)
+                self._open(f"http://127.0.0.1:{server.server_port}/api/health", timeout=3)
             self.assertEqual(error.exception.code, 503)
             self.assertIn("busy", error.exception.read().decode("utf-8"))
         finally:
@@ -207,12 +234,12 @@ class ApiIntegrationTests(unittest.TestCase):
         self.assertEqual(record["name"], "Universal cash transfer")
         self.assertEqual(record["scenario"]["replications"], 50)
 
-        with urlopen(f"{self.base_url}/api/scenarios?q=Universal&limit=10", timeout=3) as response:
+        with self._open(f"{self.base_url}/api/scenarios?q=Universal&limit=10", timeout=3) as response:
             listing = json.loads(response.read())
         self.assertEqual(listing["total"], 1)
         self.assertEqual(listing["items"][0]["id"], record["id"])
 
-        with urlopen(f"{self.base_url}/api/scenarios/{record['id']}", timeout=3) as response:
+        with self._open(f"{self.base_url}/api/scenarios/{record['id']}", timeout=3) as response:
             detail = json.loads(response.read())["scenario"]
         self.assertEqual(detail["notes"], "Base case for appraisal")
 
@@ -228,10 +255,10 @@ class ApiIntegrationTests(unittest.TestCase):
         request = Request(
             f"{self.base_url}/api/scenarios/{record['id']}", method="DELETE",
         )
-        with urlopen(request, timeout=3) as response:
+        with self._open(request, timeout=3) as response:
             self.assertEqual(response.status, 204)
         with self.assertRaises(HTTPError) as error:
-            urlopen(f"{self.base_url}/api/scenarios/{record['id']}", timeout=3)
+            self._open(f"{self.base_url}/api/scenarios/{record['id']}", timeout=3)
         self.assertEqual(error.exception.code, 404)
 
     def test_scenario_library_rejects_invalid_records_and_queries(self):
@@ -246,14 +273,14 @@ class ApiIntegrationTests(unittest.TestCase):
                     headers={"Content-Type": "application/json"}, method="POST",
                 )
                 with self.assertRaises(HTTPError) as error:
-                    urlopen(request, timeout=3)
+                    self._open(request, timeout=3)
                 self.assertEqual(error.exception.code, 400)
 
         with self.assertRaises(HTTPError) as error:
-            urlopen(f"{self.base_url}/api/scenarios?limit=500", timeout=3)
+            self._open(f"{self.base_url}/api/scenarios?limit=500", timeout=3)
         self.assertEqual(error.exception.code, 400)
         with self.assertRaises(HTTPError) as error:
-            urlopen(f"{self.base_url}/api/scenarios?limit=10&limit=20", timeout=3)
+            self._open(f"{self.base_url}/api/scenarios?limit=10&limit=20", timeout=3)
         self.assertEqual(error.exception.code, 400)
 
     def test_server_rejects_invalid_worker_limit(self):
