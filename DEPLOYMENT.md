@@ -193,11 +193,10 @@ Before exposing EASE beyond a trusted private network, implement and validate:
 
 - TLS termination, trusted proxy configuration, and `EASE_COOKIE_SECURE=1`.
 - Distributed per-client request quotas and abuse controls at the edge.
-- Centralized structured logs, metrics, alerting, and an incident process.
-- Scheduled, off-host encrypted backups with tested restoration.
 - A formal organization/tenant model if accounts are to be shared across separate institutions.
 - Centralized structured logs, metrics, alerting, and an incident process.
 - Scheduled, off-host encrypted backups with tested restoration.
+- Data classification, retention, and access policies for imported administrative or survey data.
 - Data classification, retention, and access policies for imported administrative or survey data.
 - Model validation, calibration, and independent review of decision-use assumptions.
 
