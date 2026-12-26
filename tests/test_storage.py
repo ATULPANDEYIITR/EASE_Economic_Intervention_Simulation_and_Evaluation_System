@@ -115,13 +115,17 @@ class ScenarioStoreTests(unittest.TestCase):
             connection.execute("PRAGMA user_version = 1")
 
         migrated = ScenarioStore(legacy_path)
-        admin = AuthService(migrated).create_user(
+        migrated_auth = AuthService(migrated)
+        admin = migrated_auth.create_user(
             "legacy-admin", "LegacyAdmin#Password2026", "admin",
+        )
+        other_user = migrated_auth.create_user(
+            "legacy-analyst", "LegacyAnalyst#Password2026", "analyst",
         )
         record = migrated.get(1, owner_user_id=admin["id"])
         self.assertEqual(record["name"], "Legacy policy")
         self.assertEqual(record["notes"], "Keep during migration")
-        self.assertIsNone(migrated.get(1, owner_user_id=self.owner["id"]))
+        self.assertIsNone(migrated.get(1, owner_user_id=other_user["id"]))
 
     def test_database_uses_versioned_schema_and_index(self):
         import sqlite3
