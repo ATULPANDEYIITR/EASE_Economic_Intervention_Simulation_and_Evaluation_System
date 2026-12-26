@@ -1,5 +1,22 @@
 # EASE progress log
 
+## 2026-12-26 EASE 2.1 application development
+
+### Implemented on `feat/api-hardening-container-safety`
+
+- Added `ease/storage.py`, a standard-library SQLite repository for named scenario inputs, with versioned schema initialization, transactional create/update/delete operations, safe parameterized queries, literal search, bounded pagination, and an indexed update ordering.
+- Added `GET/POST /api/scenarios` and `GET/PUT/DELETE /api/scenarios/{id}`; requests use the same strict JSON parser and scenario validation as the existing API.
+- Added API tests for scenario CRUD, search/pagination validation, and health metadata.
+- Added seven SQLite repository tests for persistence across store instances, updates, search, wildcard escaping, pagination, deletion, constraints, schema version, and indexes.
+- Added a dashboard scenario workspace to save, load, update, copy, search, paginate, and delete policy designs. Scenario content is rendered with DOM text nodes rather than interpolated HTML.
+- Added a named Docker data volume and configurable `EASE_DB_PATH`; updated the container to prepare a writable data directory for the non-root user.
+- Added a hardened Docker Compose profile with loopback-only port publishing, read-only root filesystem, dropped Linux capabilities, no-new-privileges, and a small writable tmpfs.
+- Extended container CI to test saved-scenario persistence across container restart.
+- Updated application, CLI, CMake, and health endpoint version metadata to 2.1.0.
+- Added `DEPLOYMENT.md`, SQLite backup guidance, and README API/deployment documentation.
+- Full EASE 2.1 GitHub Actions validation is pending against the current PR head; no new test pass is claimed at this point.
+
+
 ## 2026-12-26 API hardening
 
 ### Repository inspection
