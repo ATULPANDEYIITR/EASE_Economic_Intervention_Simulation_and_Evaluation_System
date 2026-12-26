@@ -4,7 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     EASE_HOST=0.0.0.0 \
     EASE_PORT=8000 \
-    EASE_DB_PATH=/data/ease.sqlite3
+    EASE_DB_PATH=/data/ease.sqlite3 \
+    EASE_LOG_LEVEL=INFO
 
 WORKDIR /app
 COPY ease/ ./ease/
