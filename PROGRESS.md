@@ -1,5 +1,23 @@
 # EASE progress log
 
+## 2026-12-26 API hardening
+
+### Repository inspection
+
+- Inspected the complete recursive default-branch tree (24 files), README and project notes, Python model/engine/API/CLI, browser JavaScript/HTML/CSS, C++ reference target, tests, Docker configuration, CI workflow, environment examples, branch refs, and recent commits.
+- Confirmed `main` at `ef44e209dea17f62c8d510a1e5d2a086b28008d1`; the existing `backup-before-agent` branch remains at `31c1486666fc3cdc7658aa25b316ffbc608773f9`.
+- Confirmed latest pre-change CI run `51503205989` completed successfully. Repository issue and pull-request listings were empty at inspection time.
+- GitHub exposes committed branch contents only; local uncommitted workspace changes cannot be inspected. A local `git clone` attempt failed because this execution environment could not resolve `github.com`.
+
+### Implemented on `feat/api-hardening-container-safety`
+
+- Added a 16-worker semaphore limit, bounded accept backlog, 10-second socket read timeout, and retryable HTTP 503 response under saturation.
+- Hardened JSON parsing to reject duplicate object keys and non-standard `NaN`/`Infinity` constants.
+- Reject unsupported `Transfer-Encoding` and repeated/non-decimal `Content-Length` request framing.
+- Added API regression tests for strict JSON parsing, worker saturation, and invalid worker limits.
+- Changed documented Docker host publishing and CI mapping to loopback-only binding; documented container-network binding and authentication/TLS limitations.
+- GitHub Actions validation for this branch is pending; no test result is claimed until the workflow completes.
+
 ## 2026-12-24
 
 ### Completed
