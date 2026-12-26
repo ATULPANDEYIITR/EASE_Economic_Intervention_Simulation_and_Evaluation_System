@@ -181,6 +181,10 @@ The Python engine is the primary simulation implementation. The C++17 target is 
 GET /api/health
 ```
 
+The health response includes the application version, enabled capabilities, and SQLite readiness/schema status. It returns HTTP 503 when the scenario database is unavailable.
+
+``````
+
 ### Run a simulation
 
 ```http
