@@ -329,6 +329,7 @@ class ScenarioStore:
             ).fetchone()
             if row is None:
                 return None
+            role_changed = row["role"] != role
             removing_admin = row["role"] == "admin" and row["is_active"] and (
                 role != "admin" or not is_active
             )
@@ -354,7 +355,7 @@ class ScenarioStore:
                     """,
                     (role, int(is_active), password_salt, password_hash, user_id),
                 )
-            if not is_active or password_salt is not None:
+            if not is_active or role_changed or password_salt is not None:
                 connection.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
             updated = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return self._public_user(updated)
