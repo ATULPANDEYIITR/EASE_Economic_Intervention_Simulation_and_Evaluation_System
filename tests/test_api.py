@@ -283,6 +283,145 @@ class ApiIntegrationTests(unittest.TestCase):
             self._open(f"{self.base_url}/api/scenarios?limit=10&limit=20", timeout=3)
         self.assertEqual(error.exception.code, 400)
 
+
+    def test_api_requires_an_authenticated_session(self):
+        with self.assertRaises(HTTPError) as error:
+            raw_urlopen(f"{self.base_url}/api/scenarios", timeout=3)
+        self.assertEqual(error.exception.code, 401)
+
+        request = Request(
+            f"{self.base_url}/api/simulate",
+            data=json.dumps({"replications": 50}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST",
+        )
+        with self.assertRaises(HTTPError) as error:
+            raw_urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 401)
+
+    def test_login_issues_httponly_strict_cookie_and_csrf_token(self):
+        request = Request(
+            f"{self.base_url}/api/auth/login",
+            data=json.dumps({
+                "username": "TEST-ADMIN", "password": "StrongTestAdmin#2026",
+            }).encode(),
+            headers={"Content-Type": "application/json"}, method="POST",
+        )
+        with raw_urlopen(request, timeout=3) as response:
+            body = json.loads(response.read())
+            cookie = response.headers["Set-Cookie"]
+        self.assertEqual(body["user"]["role"], "admin")
+        self.assertTrue(body["csrf_token"])
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Strict", cookie)
+        self.assertIn("Max-Age=43200", cookie)
+
+    def test_invalid_credentials_do_not_reveal_account_state(self):
+        request = Request(
+            f"{self.base_url}/api/auth/login",
+            data=json.dumps({"username": "not-a-user", "password": "BadPassword#2026"}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST",
+        )
+        with self.assertRaises(HTTPError) as error:
+            raw_urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 401)
+        self.assertEqual(
+            json.loads(error.exception.read())["error"],
+            "Invalid username or password.",
+        )
+
+    def test_state_changing_requests_require_csrf_token(self):
+        request = Request(
+            f"{self.base_url}/api/simulate",
+            data=json.dumps({"replications": 50}).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "Cookie": f"ease_session={self.session_token}",
+            }, method="POST",
+        )
+        with self.assertRaises(HTTPError) as error:
+            raw_urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 403)
+
+    def test_session_logout_revokes_the_session(self):
+        token, csrf, _ = self.auth.create_session(self.admin["id"])
+        with self._request_as(token, csrf, "POST", "/api/auth/logout") as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("Max-Age=0", response.headers["Set-Cookie"])
+        request = Request(
+            f"{self.base_url}/api/auth/me",
+            headers={"Cookie": f"ease_session={token}"},
+        )
+        with self.assertRaises(HTTPError) as error:
+            raw_urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 401)
+
+    def test_scenario_access_isolated_by_owner_and_viewers_are_read_only(self):
+        analyst_a = self.auth.create_user("analyst-a", "AnalystA#Password2026", "analyst")
+        analyst_b = self.auth.create_user("analyst-b", "AnalystB#Password2026", "analyst")
+        viewer = self.auth.create_user("viewer-a", "ViewerA#Password2026", "viewer")
+        token_a, csrf_a, _ = self.auth.create_session(analyst_a["id"])
+        token_b, csrf_b, _ = self.auth.create_session(analyst_b["id"])
+        viewer_token, viewer_csrf, _ = self.auth.create_session(viewer["id"])
+
+        with self._request_as(token_a, csrf_a, "POST", "/api/scenarios", {
+            "name": "Analyst A private policy",
+            "scenario": {"replications": 50},
+        }) as response:
+            created = json.loads(response.read())["scenario"]
+            self.assertEqual(response.status, 201)
+        scenario_id = created["id"]
+
+        with self._request_as(token_a, csrf_a, "GET", "/api/scenarios") as response:
+            self.assertEqual(json.loads(response.read())["total"], 1)
+        with self._request_as(token_b, csrf_b, "GET", "/api/scenarios") as response:
+            self.assertEqual(json.loads(response.read())["total"], 0)
+        with self.assertRaises(HTTPError) as error:
+            self._request_as(token_b, csrf_b, "GET", f"/api/scenarios/{scenario_id}")
+        self.assertEqual(error.exception.code, 404)
+        with self.assertRaises(HTTPError) as error:
+            self._request_as(token_b, csrf_b, "DELETE", f"/api/scenarios/{scenario_id}")
+        self.assertEqual(error.exception.code, 404)
+
+        with self._request_as(viewer_token, viewer_csrf, "GET", "/api/scenarios") as response:
+            self.assertEqual(json.loads(response.read())["total"], 0)
+        with self.assertRaises(HTTPError) as error:
+            self._request_as(viewer_token, viewer_csrf, "POST", "/api/scenarios", {
+                "name": "Viewer write attempt", "scenario": {"replications": 50},
+            })
+        self.assertEqual(error.exception.code, 403)
+        with self._request_as(viewer_token, viewer_csrf, "POST", "/api/simulate", {
+            "replications": 50,
+        }) as response:
+            self.assertEqual(response.status, 200)
+
+    def test_admin_can_manage_accounts_and_deactivation_revokes_sessions(self):
+        status, created = self._request_json("POST", "/api/users", {
+            "username": "new-analyst",
+            "password": "NewAnalyst#Password2026",
+            "role": "analyst",
+        })
+        self.assertEqual(status, 201)
+        user = created["user"]
+        token, csrf, _ = self.auth.create_session(user["id"])
+        status, updated = self._put_json(f"/api/users/{user['id']}", {"is_active": False})
+        self.assertEqual(status, 200)
+        self.assertFalse(updated["user"]["is_active"])
+
+        request = Request(
+            f"{self.base_url}/api/auth/me",
+            headers={"Cookie": f"ease_session={token}"},
+        )
+        with self.assertRaises(HTTPError) as error:
+            raw_urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 401)
+
+    def test_non_admin_cannot_access_user_management(self):
+        analyst = self.auth.create_user("regular-analyst", "RegularAnalyst#2026", "analyst")
+        token, csrf, _ = self.auth.create_session(analyst["id"])
+        with self.assertRaises(HTTPError) as error:
+            self._request_as(token, csrf, "GET", "/api/users")
+        self.assertEqual(error.exception.code, 403)
+
     def test_server_rejects_invalid_worker_limit(self):
         with self.assertRaises(ValueError):
             create_server("127.0.0.1", 0, max_workers=0)
