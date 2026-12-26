@@ -102,6 +102,7 @@ The API accepts the same fields as JSON. It rejects unknown properties, duplicat
 | `EASE_HOST` | `127.0.0.1` | HTTP bind interface |
 | `EASE_PORT` | `8000` | HTTP port |
 | `EASE_DB_PATH` | `data/ease.sqlite3` | SQLite scenario database path |
+| `EASE_LOG_LEVEL` | `INFO` | Standard-library server log level |
 | `EASE_PUBLISHED_PORT` | `8000` | Docker Compose host loopback port |
 
 The Python process reads environment variables; it does not automatically load a `.env` file. Docker Compose can read one with `--env-file`.
@@ -314,8 +315,9 @@ docker compose down
 For a one-off container without Compose, build and run the included image:
 
 ```bash
+docker volume create ease-data
 docker build -t ease:local .
-docker run --rm -p 127.0.0.1:8000:8000 ease:local
+docker run --rm -p 127.0.0.1:8000:8000 --mount source=ease-data,target=/data ease:local
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The image runs as a non-root user, includes a health check, and has no third-party Python runtime dependencies. No hosted deployment or paid service is required.
