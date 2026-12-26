@@ -143,8 +143,15 @@ class EASERequestHandler(BaseHTTPRequestHandler):
         parsed_url = urlsplit(self.path)
         request_path = parsed_url.path
         if request_path == "/api/health":
+            try:
+                storage_status = self.scenario_store.health_check()
+            except Exception:
+                LOGGER.exception("EASE storage readiness check failed")
+                self._send_json(503, {"status": "error", "service": "EASE", "error": "Storage is unavailable."})
+                return
             self._send_json(200, {
                 "status": "ok", "service": "EASE", "version": __version__,
+                "storage": storage_status,
                 "capabilities": ["simulate", "compare", "sensitivity", "scenarios"],
             })
             return
