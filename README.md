@@ -16,7 +16,7 @@ EASE is a local-first policy analysis application for modelling the distribution
 - Estimates the Foster-Greer-Thorbecke poverty indices: FGT(0) headcount, FGT(1) poverty gap, and FGT(2) poverty severity.
 - Estimates transfer outlay, variable administration costs, fixed administration costs, and total public cost.
 - Reports means, medians, 5th and 95th percentiles, and reproducible sample outputs.
-- Provides a responsive dashboard, JSON API, Python CLI, unit tests, integration tests, and a C++17 reference implementation.
+- Provides a responsive dashboard, JSON API, Python CLI, SQLite-backed saved-scenario library, unit tests, integration tests, and a C++17 reference implementation.
 - Compares up to eight policy designs, identifies cost-impact Pareto-efficient options, and runs bounded one-at-a-time sensitivity sweeps.
 
 ## Quick start
@@ -45,7 +45,9 @@ Use a different interface address or port:
 python main.py serve --host 127.0.0.1 --port 8080
 ```
 
-The optional `.env.example` documents environment variables; copy them into your shell or deployment environment as needed. The application reads `EASE_HOST` and `EASE_PORT` when the `serve` command is used without explicit flags.
+Saved policy scenarios are stored in `data/ease.sqlite3` by default and remain available after the server restarts. Set `EASE_DB_PATH` to move the database.
+
+The optional `.env.example` documents environment variables; copy them into your shell or deployment environment as needed. The application reads `EASE_HOST`, `EASE_PORT`, and `EASE_DB_PATH` from its process environment.
 
 ## Run a simulation
 
@@ -92,6 +94,17 @@ All monetary values must use the same currency unit and time basis. The dashboar
 | `seed` | Pseudorandom seed | Integer from 0 to 4,294,967,295 |
 
 The API accepts the same fields as JSON. It rejects unknown properties, duplicate object keys, non-standard `NaN`/`Infinity` tokens, non-finite numbers, invalid ranges, non-UTF-8 payloads, ambiguous request framing, and request bodies larger than 64 KiB.
+
+## Runtime configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `EASE_HOST` | `127.0.0.1` | HTTP bind interface |
+| `EASE_PORT` | `8000` | HTTP port |
+| `EASE_DB_PATH` | `data/ease.sqlite3` | SQLite scenario database path |
+| `EASE_PUBLISHED_PORT` | `8000` | Docker Compose host loopback port |
+
+The Python process reads environment variables; it does not automatically load a `.env` file. Docker Compose can read one with `--env-file`.
 
 ## Model and interpretation
 
@@ -145,6 +158,8 @@ Python standard-library HTTP server (ease/api.py)
         v
 Scenario validation (ease/models.py)
         |
+        +---- Persistent scenario library (SQLite, ease/storage.py)
+        |
         v
 Monte Carlo evaluation engine (ease/engine.py)
         |
@@ -192,6 +207,37 @@ Example body:
 ```
 
 The response contains the validated scenario, model assumptions, baseline outcomes, intervention outcomes, FGT indices, impact and fiscal metrics, uncertainty summaries, and a bounded sample for visualisation. Invalid input returns HTTP 400 with an actionable error message.
+
+### Saved scenario library
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/scenarios?q=targeted&limit=25&offset=0` | Search and paginate saved designs |
+| `POST` | `/api/scenarios` | Save a validated scenario |
+| `GET` | `/api/scenarios/{id}` | Retrieve one saved design |
+| `PUT` | `/api/scenarios/{id}` | Update name, notes and scenario inputs |
+| `DELETE` | `/api/scenarios/{id}` | Delete a saved design |
+
+Save a scenario:
+
+```http
+POST /api/scenarios
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "Universal transfer baseline",
+  "notes": "Reference policy design for appraisal",
+  "scenario": {
+    "population": 50000,
+    "replications": 1000,
+    "seed": 42
+  }
+}
+```
+
+Unspecified scenario properties use the same validated defaults as the simulation API. Names are limited to 80 characters, notes to 500 characters, page size to 100 records, and search text to 100 characters. Scenario records store input assumptions, not simulation result snapshots or household microdata.
 
 ### Compare policy designs
 
@@ -249,7 +295,23 @@ Run its built-in test:
 
 ## Container deployment
 
-Build and run the included container:
+Recommended single-host deployment uses Docker Compose. The service binds the published host port to loopback, runs with a read-only root filesystem, drops Linux capabilities, disables privilege escalation, and stores the SQLite database in a named volume.
+
+```bash
+docker compose --env-file .env.example up --build --detach
+docker compose ps
+docker compose logs --follow ease
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The named `ease-data` volume survives container replacement and `docker compose down`. Do not use `docker compose down --volumes` unless you intend to delete the saved scenario database.
+
+Stop the service:
+
+```bash
+docker compose down
+```
+
+For a one-off container without Compose, build and run the included image:
 
 ```bash
 docker build -t ease:local .
@@ -257,6 +319,23 @@ docker run --rm -p 127.0.0.1:8000:8000 ease:local
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The image runs as a non-root user, includes a health check, and has no third-party Python runtime dependencies. No hosted deployment or paid service is required.
+
+## Database backup
+
+For local Python deployment, create a consistent SQLite backup using the SQLite online backup API:
+
+```bash
+python -c "import sqlite3; source=sqlite3.connect('data/ease.sqlite3'); backup=sqlite3.connect('ease-backup.sqlite3'); source.backup(backup); backup.close(); source.close()"
+```
+
+For Docker Compose, create the backup inside the container and copy it to the host:
+
+```bash
+docker compose exec -T ease python -c "import sqlite3; source=sqlite3.connect('/data/ease.sqlite3'); backup=sqlite3.connect('/tmp/ease-backup.sqlite3'); source.backup(backup); backup.close(); source.close()"
+docker compose cp ease:/tmp/ease-backup.sqlite3 ./ease-backup.sqlite3
+```
+
+Keep backups outside the repository and test restore procedures before relying on them. See [DEPLOYMENT.md](DEPLOYMENT.md) for operational guidance.
 
 ## Security and operational notes
 
@@ -266,6 +345,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The image runs as a non-roo
 - Responses include basic browser security headers and a restrictive content security policy.
 - The server caps active request workers at 16, applies a 10-second socket inactivity timeout, and returns HTTP 503 with `Retry-After` when all workers are occupied.
 - The server does not implement authentication, per-client rate limiting, TLS termination, or multi-user access control. Do not expose it directly to the public internet.
+- SQLite stores named policy inputs and metadata in a versioned schema; it does not store individual simulation result snapshots. The database is created automatically on first startup.
 - The container listens on all interfaces inside its network namespace for Docker bridge access. Publish the host port only on loopback (`127.0.0.1:8000:8000`); avoid `-p 8000:8000`, which may expose the unauthenticated service on other host interfaces.
 - Never commit `.env` files, credentials, survey data containing personal information, or sensitive administrative records.
 
