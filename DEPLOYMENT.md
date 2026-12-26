@@ -116,7 +116,7 @@ Python reads environment variables from the process environment. It does not aut
 
 ## Health and troubleshooting
 
-Check service health:
+Check service health. The endpoint checks both HTTP availability and whether the SQLite scenario table can be read; it returns HTTP 503 if storage is unavailable:
 
 ```bash
 curl --fail http://127.0.0.1:8000/api/health
