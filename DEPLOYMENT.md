@@ -197,7 +197,6 @@ Before exposing EASE beyond a trusted private network, implement and validate:
 - Centralized structured logs, metrics, alerting, and an incident process.
 - Scheduled, off-host encrypted backups with tested restoration.
 - Data classification, retention, and access policies for imported administrative or survey data.
-- Data classification, retention, and access policies for imported administrative or survey data.
 - Model validation, calibration, and independent review of decision-use assumptions.
 
 The current container profile is a hardened single-host, authenticated deployment baseline, not a certification or claim of production security for public multi-tenant use.
