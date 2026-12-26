@@ -59,6 +59,8 @@ These controls reduce container privileges; they do not replace authentication, 
 
 ## Data location and persistence
 
+Set `EASE_LOG_LEVEL` to a standard Python logging level such as `INFO`, `WARNING`, or `ERROR`. Logs are written to standard output for container log collection.
+
 The application stores named policy scenario inputs in SQLite.
 
 - Direct Python default: `data/ease.sqlite3`.
