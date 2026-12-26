@@ -2,9 +2,9 @@
 
 ## Deployment scope
 
-EASE 2.1 is packaged for a single-host, local-first deployment. The included Docker Compose profile is hardened for private workstation or trusted internal-network use. It is **not a public multi-tenant deployment**: the HTTP API has no user authentication, authorization, per-user data separation, TLS termination, or per-client rate limiting.
+EASE 2.2 is packaged for a single-host, local-first deployment with administrator-provisioned accounts, analyst/viewer roles, and owner-scoped saved scenarios. The included Docker Compose profile is intended for a private workstation or trusted internal deployment. It is **not yet a public multi-tenant service**: TLS termination, distributed API rate limiting, centralized monitoring, scheduled off-host backups, and an organization/tenant administration model are not included.
 
-Do not expose port 8000 directly to the public internet. A shared deployment requires an authenticated reverse proxy or identity-aware gateway, TLS, an access-control design, operational monitoring, and a reviewed data-governance plan.
+Do not expose port 8000 directly to the public internet. For shared deployment, put EASE behind a trusted TLS reverse proxy or identity-aware gateway, enable secure cookies, apply request quotas at the edge, and complete an access-control and data-governance review.
 
 ## Prerequisites
 
@@ -26,6 +26,24 @@ docker compose logs --follow ease
 ```
 
 Open http://127.0.0.1:8000.
+
+## Bootstrap the first administrator
+
+After the service is healthy, create the initial administrator inside the running container. This command prompts for the password without echoing it and writes to the persistent `/data/ease.sqlite3` database:
+
+```bash
+docker compose exec ease python main.py users create --username admin --role admin
+docker compose exec ease python main.py users list
+```
+
+On a direct Python installation, run the same commands from the repository root:
+
+```bash
+python main.py users create --username admin --role admin
+python main.py users list
+```
+
+Do not put passwords in command-line arguments, shell history, scripts, or container environment variables. There is no public registration endpoint. An administrator provisions subsequent accounts in the dashboard.
 
 To use a different host port, set `EASE_PUBLISHED_PORT` in an environment file or pass it on the command line:
 
@@ -57,6 +75,20 @@ The supplied Compose service:
 
 These controls reduce container privileges; they do not replace authentication, network segmentation, host patching, or security review.
 
+## Accounts and permissions
+
+EASE uses three roles:
+
+- **Administrator:** create and manage user accounts, reset passwords, disable/reactivate accounts, and access all saved scenarios.
+- **Analyst:** run analyses and create/read/update/delete only their own saved scenarios.
+- **Viewer:** run analyses and read only their own saved scenarios.
+
+Passwords are at least 12 characters and are stored as salted scrypt hashes. Sessions use high-entropy opaque cookies whose SHA-256 hashes are stored in SQLite. Sessions expire after 12 hours and are revoked on sign-out, account deactivation, and password reset. Cookies use `HttpOnly` and `SameSite=Strict`. State-changing requests require the CSRF token returned by `GET /api/auth/me`.
+
+The application limits failed sign-ins to 10 attempts per source IP in a 60-second in-process window. This is a local guard, not a distributed edge rate limiter. Use an external rate limiter for shared deployments. Set `EASE_COOKIE_SECURE=1` when a trusted TLS terminator serves EASE over HTTPS. Do not enable it when using plain local HTTP or the browser will not send the cookie.
+
+Schema version 2 adds users, sessions, and scenario ownership. Existing version-1 databases are migrated on startup; unowned legacy scenarios are assigned to the first administrator created after the migration. Back up the database before upgrading.
+
 ## Data location and persistence
 
 Set `EASE_LOG_LEVEL` to a standard Python logging level such as `INFO`, `WARNING`, or `ERROR`. Logs are written to standard output for container log collection.
@@ -66,7 +98,7 @@ The application stores named policy scenario inputs in SQLite.
 - Direct Python default: `data/ease.sqlite3`.
 - Compose/container path: `/data/ease.sqlite3`.
 - Container volume: `ease-data`.
-- Schema version: SQLite `PRAGMA user_version = 1`.
+- Schema version: SQLite `PRAGMA user_version = 2`.
 
 The database directory is created on startup. SQLite connections are short-lived, use a 5-second busy timeout, and use write-ahead logging.
 
@@ -157,15 +189,16 @@ The application initializes the schema on startup and checks the SQLite user ver
 
 ## Production deployment gate
 
-Before hosting EASE for multiple users or exposing it beyond a trusted private network, implement and validate:
+Before exposing EASE beyond a trusted private network, implement and validate:
 
-- Authentication integrated with the intended identity provider.
-- Authorization and a defined owner/tenant model for saved policy data.
-- TLS termination and trusted proxy configuration.
-- Per-client request quotas and abuse controls.
+- TLS termination, trusted proxy configuration, and `EASE_COOKIE_SECURE=1`.
+- Distributed per-client request quotas and abuse controls at the edge.
+- Centralized structured logs, metrics, alerting, and an incident process.
+- Scheduled, off-host encrypted backups with tested restoration.
+- A formal organization/tenant model if accounts are to be shared across separate institutions.
 - Centralized structured logs, metrics, alerting, and an incident process.
 - Scheduled, off-host encrypted backups with tested restoration.
 - Data classification, retention, and access policies for imported administrative or survey data.
 - Model validation, calibration, and independent review of decision-use assumptions.
 
-The current container profile is a hardened single-host deployment baseline, not a certification or claim of production security for public multi-tenant use.
+The current container profile is a hardened single-host, authenticated deployment baseline, not a certification or claim of production security for public multi-tenant use.
