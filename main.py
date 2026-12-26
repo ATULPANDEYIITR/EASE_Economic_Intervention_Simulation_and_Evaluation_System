@@ -16,7 +16,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="EASE: Economic Intervention Simulation and Evaluation System"
     )
-    parser.add_argument("--version", action="version", version="EASE 2.0.0")
+    parser.add_argument("--version", action="version", version="EASE 2.1.0")
     commands = parser.add_subparsers(dest="command")
 
     simulate_parser = commands.add_parser(
@@ -99,7 +99,7 @@ def _scenario_from_args(args: argparse.Namespace) -> Scenario:
 def _print_report(result: dict) -> None:
     summary = result["summary"]
     impact = summary["impact"]
-    print("EASE 2.0 | Economic Intervention Simulation")
+    print("EASE 2.1 | Economic Intervention Simulation")
     print("=" * 48)
     print(f"Population:                   {result['scenario']['population']:,} households")
     print(f"Eligible population:          {impact['eligible_households']['mean']:,.0f}")
