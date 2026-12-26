@@ -11,10 +11,10 @@
 
 ### Implemented on `feat/api-hardening-container-safety`
 
-- Added a 16-worker semaphore limit, bounded accept backlog, 10-second socket read timeout, and retryable HTTP 503 response under saturation.
+- Added a 16-worker semaphore limit, bounded accept backlog, 10-second socket inactivity timeout, and retryable HTTP 503 response under saturation.
 - Hardened JSON parsing to reject duplicate object keys and non-standard `NaN`/`Infinity` constants.
-- Reject unsupported `Transfer-Encoding` and repeated/non-decimal `Content-Length` request framing.
-- Added API regression tests for strict JSON parsing, worker saturation, and invalid worker limits.
+- Reject unsupported `Transfer-Encoding` and repeated/non-decimal and excessively long `Content-Length` request framing.
+- Added API regression tests for strict JSON parsing, worker saturation, invalid worker limits, and extremely long `Content-Length` headers.
 - Changed documented Docker host publishing and CI mapping to loopback-only binding; documented container-network binding and authentication/TLS limitations.
 - GitHub Actions validation for this branch is pending; no test result is claimed until the workflow completes.
 
