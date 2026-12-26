@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
-from .auth import AuthService, AuthenticationError
+from .auth import AuthService, AuthenticationRateLimitError, AuthenticationError
 from .engine import compare_scenarios, sensitivity_analysis, simulate
 from .models import Scenario, ScenarioError
 from .storage import ScenarioStore
@@ -204,13 +204,22 @@ class EASERequestHandler(BaseHTTPRequestHandler):
             payload = self._read_json_body()
             if not isinstance(payload, dict) or set(payload) != {"username", "password"}:
                 raise RequestBodyError(400, "Login requires only username and password.")
-            user = self.auth_service.authenticate(payload["username"], payload["password"])
+            user = self.auth_service.authenticate(
+                payload["username"], payload["password"],
+                client_key=str(self.client_address[0]),
+            )
             if user is None:
                 self._send_json(401, {"error": "Invalid username or password."})
                 return
             token, csrf_token, expires_at = self.auth_service.create_session(user["id"])
         except RequestBodyError as exc:
             self._send_body_error(exc)
+            return
+        except AuthenticationRateLimitError as exc:
+            self._send_json(
+                429, {"error": str(exc)},
+                extra_headers={"Retry-After": "60"},
+            )
             return
         except (ValueError, TypeError) as exc:
             self._send_json(400, {"error": str(exc)})
