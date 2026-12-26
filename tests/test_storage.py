@@ -29,7 +29,7 @@ class ScenarioStoreTests(unittest.TestCase):
         self.assertEqual(reopened["created_at"], reopened["updated_at"])
 
     def test_update_preserves_creation_time_and_changes_update_time(self):
-        record = self.store.create("Draft", "", self.scenario)
+        record = self.store.create("Draft", "", self.scenario, owner_user_id=self.owner["id"])
         updated = self.store.update(
             record["id"], "Final draft", "Reviewed",
             Scenario(replications=200, seed=9).to_dict(),
@@ -64,7 +64,7 @@ class ScenarioStoreTests(unittest.TestCase):
         first = self.store.create("First", "", self.scenario, owner_user_id=self.owner["id"])
         second = self.store.create("Second", "", self.scenario, owner_user_id=self.owner["id"])
         self.assertTrue(self.store.delete(first["id"], owner_user_id=self.owner["id"]))
-        self.assertFalse(self.store.delete(first["id"]))
+        self.assertFalse(self.store.delete(first["id"], owner_user_id=self.owner["id"]))
         self.assertIsNone(self.store.get(first["id"], owner_user_id=self.owner["id"]))
         self.assertIsNotNone(self.store.get(second["id"], owner_user_id=self.owner["id"]))
 
@@ -86,6 +86,42 @@ class ScenarioStoreTests(unittest.TestCase):
         ):
             with self.subTest(arguments=arguments), self.assertRaises(ValueError):
                 self.store.list(owner_user_id=self.owner["id"], **arguments)
+
+
+    def test_existing_version_one_scenarios_are_assigned_to_first_admin(self):
+        import sqlite3
+        import json
+        from datetime import datetime, timezone
+
+        legacy_path = Path(self.temporary_directory.name) / "legacy.sqlite3"
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with sqlite3.connect(legacy_path) as connection:
+            connection.execute(
+                """
+                CREATE TABLE saved_scenarios (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    notes TEXT NOT NULL DEFAULT '',
+                    scenario_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                "INSERT INTO saved_scenarios(name,notes,scenario_json,created_at,updated_at) VALUES(?,?,?,?,?)",
+                ("Legacy policy", "Keep during migration", json.dumps(self.scenario), now, now),
+            )
+            connection.execute("PRAGMA user_version = 1")
+
+        migrated = ScenarioStore(legacy_path)
+        admin = AuthService(migrated).create_user(
+            "legacy-admin", "LegacyAdmin#Password2026", "admin",
+        )
+        record = migrated.get(1, owner_user_id=admin["id"])
+        self.assertEqual(record["name"], "Legacy policy")
+        self.assertEqual(record["notes"], "Keep during migration")
+        self.assertIsNone(migrated.get(1, owner_user_id=self.owner["id"]))
 
     def test_database_uses_versioned_schema_and_index(self):
         import sqlite3
