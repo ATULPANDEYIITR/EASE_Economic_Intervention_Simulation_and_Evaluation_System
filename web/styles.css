@@ -137,7 +137,7 @@ h1,h2,p { margin-top:0; } h1 { margin:10px 0 7px; font:700 clamp(26px,3vw,36px)/
 .saved-item small { color:#6f8199; font-size:8px; }
 .saved-item-actions { display:flex; flex:0 0 auto; align-items:center; gap:7px; }
 .saved-item-actions button { min-height:31px; padding:0 10px; font-size:9px; }
-.danger-button { min-height:38px; padding:0 13px; border:1px solid rgba(242,154,154,.25); border-radius:6px; color:#efaaaa; background:rgba(242,154,154,.055); cursor:pointer; font:600 10px inherit; }
+.danger-button { min-height:38px; padding:0 13px; border:1px solid rgba(242,154,154,.25); border-radius:6px; color:#efaaaa; background:rgba(242,154,154,.055); cursor:pointer; font:inherit; font-size:9px; font-weight:600; }
 .danger-button:hover { border-color:rgba(242,154,154,.5); background:rgba(242,154,154,.1); }
 .saved-empty { margin:0; padding:20px 12px; border:1px dashed rgba(165,185,215,.16); border-radius:7px; color:#899bb1; text-align:center; font-size:10px; }
 .error-text { color:var(--danger); }
