@@ -96,16 +96,29 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8000/api/health \
               | python -c "import json,sys; payload=json.load(sys.stdin); assert payload['status'] == 'ok' and payload['storage']['status'] == 'ok'"; then
               echo "Container health endpoint is ready."
-              curl --fail --silent --show-error --request POST \
+              CI_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
+              docker exec --env EASE_CI_PASSWORD="$CI_PASSWORD" ease-ci python -c \
+                "import os; from ease.storage import ScenarioStore; from ease.auth import AuthService; AuthService(ScenarioStore('/data/ease.sqlite3')).create_user('ci-admin', os.environ['EASE_CI_PASSWORD'], 'admin')"
+              LOGIN_RESPONSE="$(curl --fail --silent --show-error \
+                --cookie-jar "$RUNNER_TEMP/ease-ci-cookies" \
                 --header "Content-Type: application/json" \
+                --data "{\"username\":\"ci-admin\",\"password\":\"$CI_PASSWORD\"}" \
+                http://127.0.0.1:8000/api/auth/login)"
+              CSRF_TOKEN="$(printf '%s' "$LOGIN_RESPONSE" \
+                | python -c "import json,sys; print(json.load(sys.stdin)['csrf_token'])")"
+              curl --fail --silent --show-error --request POST \
+                --cookie "$RUNNER_TEMP/ease-ci-cookies" \
+                --header "Content-Type: application/json" \
+                --header "X-CSRF-Token: $CSRF_TOKEN" \
                 --data '{"name":"CI persistence check","scenario":{"replications":50}}' \
                 http://127.0.0.1:8000/api/scenarios \
                 | python -c "import json,sys; assert json.load(sys.stdin)['scenario']['name'] == 'CI persistence check'"
               docker restart ease-ci >/dev/null
               for persistence_attempt in $(seq 1 15); do
-                if curl --fail --silent http://127.0.0.1:8000/api/scenarios?q=CI%20persistence%20check \
+                if curl --fail --silent --cookie "$RUNNER_TEMP/ease-ci-cookies" \
+                  http://127.0.0.1:8000/api/scenarios?q=CI%20persistence%20check \
                   | python -c "import json,sys; payload=json.load(sys.stdin); assert payload['total'] == 1 and payload['items'][0]['name'] == 'CI persistence check'"; then
-                  echo "Saved scenario survived a container restart."
+                  echo "Authenticated saved scenario survived a container restart."
                   exit 0
                 fi
                 sleep 2
