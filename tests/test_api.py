@@ -216,7 +216,9 @@ class ApiIntegrationTests(unittest.TestCase):
                 b"POST /api/simulate HTTP/1.0\r\n"
                 b"Host: localhost\r\n"
                 b"Content-Type: application/json\r\n"
-                b"Content-Length: " + b"9" * 5000 + b"\r\n\r\n"
+                + f"Cookie: ease_session={self.session_token}\r\n".encode()
+                + f"X-CSRF-Token: {self.csrf_token}\r\n".encode()
+                + b"Content-Length: " + b"9" * 5000 + b"\r\n\r\n"
             )
             client.sendall(request)
             response = client.recv(4096)
