@@ -16,7 +16,7 @@ EASE is a local-first policy analysis application for modelling the distribution
 - Estimates the Foster-Greer-Thorbecke poverty indices: FGT(0) headcount, FGT(1) poverty gap, and FGT(2) poverty severity.
 - Estimates transfer outlay, variable administration costs, fixed administration costs, and total public cost.
 - Reports means, medians, 5th and 95th percentiles, and reproducible sample outputs.
-- Provides a responsive dashboard, JSON API, Python CLI, SQLite-backed saved-scenario library, unit tests, integration tests, and a C++17 reference implementation.
+- Provides a responsive dashboard, JSON API, Python CLI, SQLite-backed saved-scenario library, administrator-provisioned accounts, role-based access control, and per-user scenario isolation, with unit tests, integration tests, and a C++17 reference implementation.
 - Compares up to eight policy designs, identifies cost-impact Pareto-efficient options, and runs bounded one-at-a-time sensitivity sweeps.
 
 ## Quick start
@@ -30,6 +30,14 @@ python main.py
 ```
 
 The default command runs the illustrative scenario and prints a summary.
+
+Create the initial administrator account (the password is entered interactively and is not echoed):
+
+```bash
+python main.py users create --username admin --role admin
+```
+
+The first administrator adopts any legacy saved scenarios that do not yet have an owner. Public account registration is disabled. Administrators can create analyst and viewer accounts in the dashboard.
 
 Launch the browser dashboard:
 
@@ -47,7 +55,7 @@ python main.py serve --host 127.0.0.1 --port 8080
 
 Saved policy scenarios are stored in `data/ease.sqlite3` by default and remain available after the server restarts. Set `EASE_DB_PATH` to move the database.
 
-The optional `.env.example` documents environment variables; copy them into your shell or deployment environment as needed. The application reads `EASE_HOST`, `EASE_PORT`, and `EASE_DB_PATH` from its process environment.
+The optional `.env.example` documents environment variables; copy them into your shell or deployment environment as needed. The application reads `EASE_HOST`, `EASE_PORT`, `EASE_DB_PATH`, `EASE_LOG_LEVEL`, and `EASE_COOKIE_SECURE` from its process environment. Run `python main.py users list` to view provisioned accounts.
 
 ## Run a simulation
 
@@ -104,6 +112,7 @@ The API accepts the same fields as JSON. It rejects unknown properties, duplicat
 | `EASE_DB_PATH` | `data/ease.sqlite3` | SQLite scenario database path |
 | `EASE_LOG_LEVEL` | `INFO` | Standard-library server log level |
 | `EASE_PUBLISHED_PORT` | `8000` | Docker Compose host loopback port |
+| `EASE_COOKIE_SECURE` | `0` | Add the Secure cookie attribute when HTTPS is provided by a trusted TLS terminator |
 
 The Python process reads environment variables; it does not automatically load a `.env` file. Docker Compose can read one with `--env-file`.
 
@@ -183,6 +192,47 @@ GET /api/health
 
 The health response includes the application version, enabled capabilities, and SQLite readiness/schema status. It returns HTTP 503 when the scenario database is unavailable.
 
+
+### Authentication and roles
+
+All analysis and scenario APIs require a signed-in account. The static dashboard and `/api/health` remain available so the browser can load and sign-in can start. There is no public registration endpoint.
+
+Create the first administrator from the machine that owns the database:
+
+```bash
+python main.py users create --username admin --role admin
+python main.py users list
+```
+
+For Docker Compose, create the first administrator inside the running container so it uses the persistent volume:
+
+```bash
+docker compose exec ease python main.py users create --username admin --role admin
+docker compose exec ease python main.py users list
+```
+
+Administrators can create accounts from the dashboard, assign roles, deactivate/reactivate accounts, and reset passwords. Passwords must contain at least 12 characters and are stored as salted scrypt hashes. Sign-in sessions use random opaque tokens stored as SHA-256 hashes, expire after 12 hours, and are revoked on logout, account deactivation, or password reset. The session cookie is `HttpOnly` and `SameSite=Strict`; set `EASE_COOKIE_SECURE=1` when HTTPS is terminated by a trusted reverse proxy.
+
+| Role | Capabilities |
+|---|---|
+| `admin` | Run analyses, manage accounts, and view/manage all saved scenarios |
+| `analyst` | Run analyses and create/read/update/delete only their own saved scenarios |
+| `viewer` | Run analyses and read only their own saved scenarios |
+
+State-changing API requests require the session's CSRF token in the `X-CSRF-Token` header. The dashboard obtains it from `/api/auth/me` and attaches it automatically. Failed sign-ins are limited to 10 per source IP per 60-second window in the running application process. Put a trusted edge rate limiter in front of EASE for shared deployments; this local guard does not provide distributed rate limiting.
+
+Authentication endpoints:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/login` | Sign in with username/password |
+| `GET` | `/api/auth/me` | Read signed-in user and CSRF token |
+| `POST` | `/api/auth/logout` | Revoke current session |
+| `GET` | `/api/users` | List accounts (admin only) |
+| `POST` | `/api/users` | Create account (admin only) |
+| `PUT` | `/api/users/{id}` | Change role/status or reset password (admin only) |
+
+Schema version 2 adds users, sessions and `owner_user_id` to saved scenarios. Existing version-1 databases are migrated automatically; unowned legacy scenarios are assigned to the first administrator created after migration. Back up the database before an upgrade.
 
 ### Run a simulation
 
@@ -349,8 +399,10 @@ Keep backups outside the repository and test restore procedures before relying o
 - Static-file paths are resolved and constrained to the `web/` directory.
 - Responses include basic browser security headers and a restrictive content security policy.
 - The server caps active request workers at 16, applies a 10-second socket inactivity timeout, and returns HTTP 503 with `Retry-After` when all workers are occupied.
-- The server does not implement authentication, per-client rate limiting, TLS termination, or multi-user access control. Do not expose it directly to the public internet.
-- SQLite stores named policy inputs and metadata in a versioned schema; it does not store individual simulation result snapshots. The database is created automatically on first startup.
+- The API requires authenticated sessions, role-based authorization, per-user scenario ownership, CSRF tokens on state-changing requests, and rate-limited sign-in attempts.
+- Session cookies are `HttpOnly` and `SameSite=Strict`; enable `EASE_COOKIE_SECURE=1` when a trusted TLS terminator serves the application over HTTPS.
+- The local sign-in rate limiter is in-memory and per process; general API request quotas, TLS termination and public multi-tenant operations are not included. Do not expose the service directly to the public internet.
+- SQLite schema version 2 stores user accounts, hashed session tokens, and owner-scoped named policy inputs; it does not store individual simulation result snapshots or household microdata. Version-1 databases are migrated on startup, and the first administrator adopts legacy unowned scenarios.
 - The container listens on all interfaces inside its network namespace for Docker bridge access. Publish the host port only on loopback (`127.0.0.1:8000:8000`); avoid `-p 8000:8000`, which may expose the unauthenticated service on other host interfaces.
 - Never commit `.env` files, credentials, survey data containing personal information, or sensitive administrative records.
 
