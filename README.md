@@ -264,7 +264,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The image runs as a non-roo
 - The API accepts JSON only and caps request bodies at 64 KiB.
 - Static-file paths are resolved and constrained to the `web/` directory.
 - Responses include basic browser security headers and a restrictive content security policy.
-- The server caps active request workers at 16, limits the socket read time to 10 seconds, and returns HTTP 503 with `Retry-After` when all workers are occupied.
+- The server caps active request workers at 16, applies a 10-second socket inactivity timeout, and returns HTTP 503 with `Retry-After` when all workers are occupied.
 - The server does not implement authentication, per-client rate limiting, TLS termination, or multi-user access control. Do not expose it directly to the public internet.
 - The container listens on all interfaces inside its network namespace for Docker bridge access. Publish the host port only on loopback (`127.0.0.1:8000:8000`); avoid `-p 8000:8000`, which may expose the unauthenticated service on other host interfaces.
 - Never commit `.env` files, credentials, survey data containing personal information, or sensitive administrative records.
