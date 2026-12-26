@@ -92,7 +92,7 @@ jobs:
           trap cleanup EXIT
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8000/api/health \
-              | python -c "import json,sys; assert json.load(sys.stdin)['status'] == 'ok'"; then
+              | python -c "import json,sys; payload=json.load(sys.stdin); assert payload['status'] == 'ok' and payload['storage']['status'] == 'ok'"; then
               echo "Container health endpoint is ready."
               curl --fail --silent --show-error --request POST \
                 --header "Content-Type: application/json" \
