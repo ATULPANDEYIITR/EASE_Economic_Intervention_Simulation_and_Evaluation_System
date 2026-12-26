@@ -1,0 +1,29 @@
+services:
+  ease:
+    build:
+      context: .
+    image: ease:local
+    container_name: ease
+    init: true
+    restart: unless-stopped
+    environment:
+      EASE_HOST: 0.0.0.0
+      EASE_PORT: 8000
+      EASE_DB_PATH: /data/ease.sqlite3
+      EASE_LOG_LEVEL: INFO
+      EASE_COOKIE_SECURE: ${EASE_COOKIE_SECURE:-0}
+    ports:
+      - "127.0.0.1:${EASE_PUBLISHED_PORT:-8000}:8000"
+    volumes:
+      - ease-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+
+volumes:
+  ease-data:

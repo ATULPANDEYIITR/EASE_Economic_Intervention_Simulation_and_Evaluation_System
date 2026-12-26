@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(EASE_Economic_Intervention_Simulation_and_Evaluation_System
-       VERSION 2.0.0
+       VERSION 2.2.0
        DESCRIPTION "Economic intervention simulation and evaluation reference engine"
        LANGUAGES CXX)
 

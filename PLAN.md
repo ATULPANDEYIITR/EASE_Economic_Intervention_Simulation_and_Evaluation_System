@@ -35,6 +35,32 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [x] Add validation, model, API, targeting, and boundary regression tests.
 - [ ] Confirm the latest v2 CI run completes successfully on the final documentation commit.
 
+## EASE 2.1 app-level development
+
+- [x] Add a SQLite-backed named scenario library using only the Python standard library.
+- [x] Add versioned schema initialization, transactional writes, indexed ordering, search, and bounded pagination.
+- [x] Expose saved-scenario create/list/read/update/delete APIs with strict request validation.
+- [x] Add dashboard workflows to save, load, update, copy, search, paginate, and delete scenarios.
+- [x] Add Docker Compose deployment with persistent named volume, read-only root filesystem, dropped capabilities, and loopback-only port publishing.
+- [x] Add SQLite online-backup guidance and deployment operations documentation.
+- [x] Extend CI to verify saved-scenario data survives a container restart.
+- [x] Confirm the complete EASE 2.1 CI matrix and container persistence workflow pass on PR head `8d93b7681b02b88030761ab97d1115da4087fed5` (7/7 jobs successful; run `51912419169`).
+- [ ] Complete an authenticated multi-user deployment design before any public internet exposure.
+
+## EASE 2.2 identity and access control
+
+- [x] Add SQLite schema v2 for user accounts, server-side sessions, and owner-scoped scenarios.
+- [x] Implement salted scrypt password hashes, username/password validation, and generic invalid-credential responses.
+- [x] Add opaque 12-hour sessions, HttpOnly/SameSite cookies, logout/revocation, and optional Secure cookies.
+- [x] Require CSRF tokens for state-changing API requests.
+- [x] Add administrator, analyst, and viewer permissions with per-user scenario isolation.
+- [x] Add administrator account creation, role changes, activation/deactivation, and password reset.
+- [x] Add CLI initial-admin bootstrap and account listing; disable public registration.
+- [x] Add in-process failed-login throttling and protect the last active administrator.
+- [x] Add migration test for existing v1 scenario databases.
+- [x] Verify EASE 2.2 Python 3.10-3.13, C++17, repository hygiene and authenticated hardened container CI on final PR head `27a72f2c832989a7ff0f50cf5018ac9857a6982e` (7/7 jobs passed; run `51929699615`).
+- [ ] Complete TLS/reverse-proxy and distributed edge rate-limit configuration before public exposure.
+
 ## Prioritized milestones
 
 1. **Preservation and baseline:** retain the initial commit, inventory repository contents, and document baseline smoke checks.

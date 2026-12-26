@@ -1,5 +1,59 @@
 # EASE progress log
 
+## 2026-12-26 EASE 2.2 authentication and authorization
+
+### Implemented on `feat/api-hardening-container-safety`
+
+- Migrated SQLite schema from version 1 to 2, adding `users`, `user_sessions`, and `saved_scenarios.owner_user_id` with supporting indexes.
+- Added safe migration of existing version-1 databases. The first administrator provisioned after migration adopts legacy scenarios with no owner.
+- Added password hashing using salted scrypt, username/password validation, generic invalid-credential responses, and 10-failed-attempts-per-IP/60-second in-process sign-in throttling.
+- Added opaque random 12-hour sessions; only SHA-256 session token hashes are stored. Logout, deactivation, and password reset revoke sessions.
+- Added HttpOnly/SameSite=Strict cookies and optional Secure cookie mode for HTTPS-terminated deployments.
+- Protected POST/PUT/DELETE API operations with a synchronizer CSRF token.
+- Added administrator, analyst, and viewer authorization. Analysts can manage their own scenarios; viewers are read-only; administrators can manage accounts and all scenarios.
+- Added protection against demoting/disabling the last active administrator.
+- Added `python main.py users create` and `python main.py users list` for out-of-band account provisioning; public account registration is disabled.
+- Added dashboard sign-in, sign-out, role-specific scenario controls, administrator account creation, role changes, account activation/deactivation, and password reset.
+- Added tests for authentication, session revocation, CSRF, role permissions, cross-user scenario isolation, password policy, login throttling, last-admin protection, and version-1 database migration.
+- Updated API, CLI, and CMake version metadata to 2.2.0 and documented secure deployment configuration.
+- EASE 2.2 GitHub Actions run `51929699615` completed successfully on commit `27a72f2c832989a7ff0f50cf5018ac9857a6982e`: all 7 jobs passed (Python 3.10, 3.11, 3.12, 3.13; C++17; repository hygiene; authenticated container build/health/restart-persistence).
+
+
+## 2026-12-26 EASE 2.1 application development
+
+### Implemented on `feat/api-hardening-container-safety`
+
+- Added `ease/storage.py`, a standard-library SQLite repository for named scenario inputs, with versioned schema initialization, transactional create/update/delete operations, safe parameterized queries, literal search, bounded pagination, and an indexed update ordering.
+- Added `GET/POST /api/scenarios` and `GET/PUT/DELETE /api/scenarios/{id}`; requests use the same strict JSON parser and scenario validation as the existing API.
+- Added API tests for scenario CRUD, search/pagination validation, and health metadata.
+- Added seven SQLite repository tests for persistence across store instances, updates, search, wildcard escaping, pagination, deletion, constraints, schema version, and indexes.
+- Added a dashboard scenario workspace to save, load, update, copy, search, paginate, and delete policy designs. Scenario content is rendered with DOM text nodes rather than interpolated HTML.
+- Added a named Docker data volume and configurable `EASE_DB_PATH`; updated the container to prepare a writable data directory for the non-root user.
+- Added a hardened Docker Compose profile with loopback-only port publishing, read-only root filesystem, dropped Linux capabilities, no-new-privileges, and a small writable tmpfs.
+- Extended container CI to test saved-scenario persistence across container restart.
+- Updated application, CLI, CMake, and health endpoint version metadata to 2.1.0.
+- Added `DEPLOYMENT.md`, SQLite backup guidance, and README API/deployment documentation.
+- EASE 2.1 CI run `51912419169` passed all 7 jobs on commit `8d93b7681b02b88030761ab97d1115da4087fed5`, including Python 3.10-3.13, C++17, repository hygiene, and authenticated-to-be-updated container persistence check. EASE 2.2 authentication validation is tracked separately below.
+
+
+## 2026-12-26 API hardening
+
+### Repository inspection
+
+- Inspected the complete recursive default-branch tree (24 files), README and project notes, Python model/engine/API/CLI, browser JavaScript/HTML/CSS, C++ reference target, tests, Docker configuration, CI workflow, environment examples, branch refs, and recent commits.
+- Confirmed `main` at `ef44e209dea17f62c8d510a1e5d2a086b28008d1`; the existing `backup-before-agent` branch remains at `31c1486666fc3cdc7658aa25b316ffbc608773f9`.
+- Confirmed latest pre-change CI run `51503205989` completed successfully. Repository issue and pull-request listings were empty at inspection time.
+- GitHub exposes committed branch contents only; local uncommitted workspace changes cannot be inspected. A local `git clone` attempt failed because this execution environment could not resolve `github.com`.
+
+### Implemented on `feat/api-hardening-container-safety`
+
+- Added a 16-worker semaphore limit, bounded accept backlog, 10-second socket inactivity timeout, and retryable HTTP 503 response under saturation.
+- Hardened JSON parsing to reject duplicate object keys and non-standard `NaN`/`Infinity` constants.
+- Reject unsupported `Transfer-Encoding` and repeated/non-decimal and excessively long `Content-Length` request framing.
+- Added API regression tests for strict JSON parsing, worker saturation, invalid worker limits, and extremely long `Content-Length` headers.
+- Changed documented Docker host publishing and CI mapping to loopback-only binding; documented container-network binding and authentication/TLS limitations.
+- GitHub Actions validation for this branch is pending; no test result is claimed until the workflow completes.
+
 ## 2026-12-24
 
 ### Completed

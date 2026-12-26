@@ -9,8 +9,127 @@ const message = document.querySelector("#form-message");
 const compareButton = document.querySelector("#compare-button");
 const sensitivityButton = document.querySelector("#sensitivity-button");
 const exportButton = document.querySelector("#export-button");
+const savedForm = document.querySelector("#saved-scenario-form");
+const savedMessage = document.querySelector("#saved-message");
+const savedList = document.querySelector("#saved-scenarios-list");
+const savedSearchInput = document.querySelector("#saved-search-input");
+const savedPreviousButton = document.querySelector("#saved-previous");
+const savedNextButton = document.querySelector("#saved-next");
+const saveCopyButton = document.querySelector("#save-copy-button");
 const advancedMessage = document.querySelector("#advanced-message");
 let lastResult = null;
+let selectedScenarioId = null;
+let savedPage = 0;
+let savedSearchTimer = null;
+const SAVED_PAGE_SIZE = 10;
+const authScreen = document.querySelector("#auth-screen");
+const loginForm = document.querySelector("#login-form");
+const loginMessage = document.querySelector("#login-message");
+const loginButton = document.querySelector("#login-button");
+const adminUsersPanel = document.querySelector("#admin-users-panel");
+const createUserForm = document.querySelector("#create-user-form");
+const userAdminMessage = document.querySelector("#user-admin-message");
+const usersBody = document.querySelector("#users-body");
+const resetPasswordDialog = document.querySelector("#reset-password-dialog");
+const resetPasswordForm = document.querySelector("#reset-password-form");
+let csrfToken = "";
+let currentUser = null;
+
+async function apiFetch(path, options={}) {
+  const headers = new Headers(options.headers || {});
+  const method = (options.method || "GET").toUpperCase();
+  if(["POST","PUT","PATCH","DELETE"].includes(method) && csrfToken && path !== "/api/auth/login") {
+    headers.set("X-CSRF-Token",csrfToken);
+  }
+  const response=await window.fetch(path,{
+    ...options,
+    headers,
+    credentials:"same-origin",
+  });
+  if(response.status===401 && path!=="/api/auth/me" && path!=="/api/auth/login") {
+    showLoginScreen("Your session has expired. Sign in again to continue.");
+  }
+  return response;
+}
+
+function setLoginMessage(value,state="") {
+  loginMessage.textContent=value;
+  loginMessage.className=state ? "form-message "+state : "form-message";
+}
+
+function showAuthenticatedWorkspace(user) {
+  currentUser=user;
+  authScreen.hidden=true;
+  document.querySelector(".app-shell").hidden=false;
+  document.getElementById("account-label").textContent=user.username+" · "+user.role.toUpperCase();
+  adminUsersPanel.hidden=user.role!=="admin";
+  savedForm.hidden=user.role==="viewer";
+  loadSavedScenarios();
+  if(user.role==="admin") loadAdminUsers();
+}
+
+function showLoginScreen(message="Please sign in to continue.") {
+  currentUser=null;
+  csrfToken="";
+  document.querySelector(".app-shell").hidden=true;
+  authScreen.hidden=false;
+  setLoginMessage(message);
+}
+
+async function initializeAuth() {
+  try {
+    const response=await apiFetch("/api/auth/me");
+    if(!response.ok) {
+      showLoginScreen();
+      return;
+    }
+    const data=await response.json();
+    csrfToken=data.csrf_token;
+    showAuthenticatedWorkspace(data.user);
+  } catch(error) {
+    showLoginScreen("The EASE service is unavailable. Check the server and try again.");
+  }
+}
+
+async function submitLogin(event) {
+  event.preventDefault();
+  loginButton.disabled=true;
+  setLoginMessage("Signing in…");
+  try {
+    const data=Object.fromEntries(new FormData(loginForm).entries());
+    const response=await apiFetch("/api/auth/login",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify(data),
+    });
+    const payload=await response.json();
+    if(!response.ok) throw new Error(payload.error || "Sign-in failed.");
+    csrfToken=payload.csrf_token;
+    loginForm.elements.namedItem("password").value="";
+    showAuthenticatedWorkspace(payload.user);
+  } catch(error) {
+    setLoginMessage(error instanceof Error?error.message:"Unable to sign in.","error");
+  } finally {
+    loginButton.disabled=false;
+  }
+}
+
+async function signOut() {
+  const button=document.getElementById("logout-button");
+  button.disabled=true;
+  try {
+    const response=await apiFetch("/api/auth/logout",{method:"POST"});
+    if(!response.ok) throw new Error("Unable to sign out. Refresh the page and retry.");
+    showLoginScreen("You have signed out.");
+  } catch(error) {
+    setSavedMessage(error instanceof Error?error.message:"Unable to sign out.","error");
+  } finally {
+    button.disabled=false;
+  }
+}
+
+loginForm.addEventListener("submit",submitLogin);
+document.getElementById("logout-button").addEventListener("click",signOut);
 
 function valueOf(formData,name) {
   const value = Number(formData.get(name));
@@ -110,7 +229,7 @@ async function runSimulation(event) {
   document.getElementById("run-badge").textContent="RUNNING";
   try {
     const scenario=readScenario();
-    const response=await fetch("/api/simulate",{
+    const response=await apiFetch("/api/simulate",{
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(scenario),
     });
     const result=await response.json();
@@ -132,7 +251,7 @@ runSimulation();
 
 
 function postAnalysis(path,payload) {
-  return fetch(path,{
+  return apiFetch(path,{
     method:"POST",
     headers:{"Content-Type":"application/json"},
     body:JSON.stringify(payload),
@@ -254,6 +373,336 @@ function exportLatestResult() {
   link.remove();
   window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+
+
+
+function setUserAdminMessage(value,state="") {
+  userAdminMessage.textContent=value;
+  userAdminMessage.className=state ? "form-message "+state : "form-message";
+}
+
+async function loadAdminUsers() {
+  try {
+    const response=await apiFetch("/api/users");
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error || "Unable to load user accounts.");
+    renderAdminUsers(data.users);
+  } catch(error) {
+    setUserAdminMessage(error instanceof Error?error.message:"Unable to load user accounts.","error");
+  }
+}
+
+function renderAdminUsers(users) {
+  usersBody.replaceChildren();
+  setText("user-count",users.length+" USERS");
+  for(const user of users) {
+    const row=document.createElement("tr");
+    const name=document.createElement("td");
+    name.textContent=user.username;
+    const roleCell=document.createElement("td");
+    const role=document.createElement("select");
+    role.setAttribute("aria-label","Role for "+user.username);
+    for(const value of ["admin","analyst","viewer"]) {
+      const option=document.createElement("option");
+      option.value=value;
+      option.textContent=value.charAt(0).toUpperCase()+value.slice(1);
+      role.append(option);
+    }
+    role.value=user.role;
+    role.disabled=!user.is_active;
+    role.addEventListener("change",()=>updateUser(user.id,{role:role.value}));
+    roleCell.append(role);
+    const status=document.createElement("td");
+    status.textContent=user.is_active ? "Active" : "Disabled";
+    const actionCell=document.createElement("td");
+    const action=document.createElement("button");
+    action.type="button";
+    action.className=user.is_active ? "danger-button" : "secondary-button";
+    action.textContent=user.is_active ? "Disable" : "Reactivate";
+    action.disabled=user.id===currentUser.id;
+    action.addEventListener("click",()=>updateUser(user.id,{is_active:!user.is_active}));
+    actionCell.append(action);
+    const resetButton=document.createElement("button");
+    resetButton.type="button";
+    resetButton.className="secondary-button";
+    resetButton.textContent="Reset password";
+    resetButton.addEventListener("click",()=>{
+      resetPasswordForm.elements.namedItem("user_id").value=String(user.id);
+      resetPasswordForm.elements.namedItem("password").value="";
+      resetPasswordDialog.showModal();
+    });
+    actionCell.append(resetButton);
+    row.append(name,roleCell,status,actionCell);
+    usersBody.append(row);
+  }
+}
+
+async function updateUser(userId,changes) {
+  const isSelf=userId===currentUser?.id;
+  try {
+    const response=await apiFetch("/api/users/"+userId,{
+      method:"PUT",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify(changes),
+    });
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error || "Unable to update account.");
+    if(isSelf && data.reauthentication_required) {
+      showLoginScreen("Your account changed. Sign in again to continue.");
+      return true;
+    }
+    setUserAdminMessage("Account updated.","success");
+    await loadAdminUsers();
+    return true;
+  } catch(error) {
+    setUserAdminMessage(error instanceof Error?error.message:"Unable to update account.","error");
+    await loadAdminUsers();
+    return false;
+  }
+}
+
+async function createUser(event) {
+  event.preventDefault();
+  const button=document.getElementById("create-user-button");
+  button.disabled=true;
+  setUserAdminMessage("Creating account…");
+  try {
+    const payload=Object.fromEntries(new FormData(createUserForm).entries());
+    const response=await apiFetch("/api/users",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify(payload),
+    });
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error || "Unable to create account.");
+    createUserForm.reset();
+    setUserAdminMessage("Account "+data.user.username+" created. Share its initial password securely.","success");
+    await loadAdminUsers();
+  } catch(error) {
+    setUserAdminMessage(error instanceof Error?error.message:"Unable to create account.","error");
+  } finally {
+    button.disabled=false;
+  }
+}
+
+createUserForm.addEventListener("submit",createUser);
+
+
+resetPasswordForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const userId=Number(resetPasswordForm.elements.namedItem("user_id").value);
+  const password=resetPasswordForm.elements.namedItem("password").value;
+  const button=document.getElementById("confirm-password-reset");
+  button.disabled=true;
+  try {
+    const updated=await updateUser(userId,{password});
+    if(updated) {
+      resetPasswordDialog.close();
+      resetPasswordForm.reset();
+    }
+  } finally {
+    button.disabled=false;
+  }
+});
+document.getElementById("cancel-password-reset").addEventListener("click",()=>{
+  resetPasswordDialog.close();
+  resetPasswordForm.reset();
+});
+
+function setSavedMessage(text, state="") {
+  savedMessage.textContent = text;
+  savedMessage.className = state ? "form-message "+state : "form-message";
+}
+
+function showRequestError(data, fallback) {
+  return data && typeof data.error === "string" ? data.error : fallback;
+}
+
+async function loadSavedScenarios() {
+  const parameters = new URLSearchParams({
+    limit: String(SAVED_PAGE_SIZE),
+    offset: String(savedPage*SAVED_PAGE_SIZE),
+    q: savedSearchInput.value.trim(),
+  });
+  savedList.replaceChildren();
+  const loading = document.createElement("p");
+  loading.className = "saved-empty";
+  loading.textContent = "Loading saved scenarios…";
+  savedList.append(loading);
+  try {
+    const response = await apiFetch("/api/scenarios?"+parameters.toString(), {headers:{"Accept":"application/json"}});
+    const data = await response.json();
+    if(!response.ok) throw new Error(showRequestError(data,"Unable to load saved scenarios."));
+    renderSavedScenarios(data);
+  } catch(error) {
+    savedList.replaceChildren();
+    const failure = document.createElement("p");
+    failure.className = "saved-empty error-text";
+    failure.textContent = error instanceof Error ? error.message : "Unable to load saved scenarios.";
+    savedList.append(failure);
+  }
+}
+
+function renderSavedScenarios(data) {
+  savedList.replaceChildren();
+  setText("saved-count", data.total+" SAVED");
+  setText("saved-total", data.total+" result"+(data.total===1?"":"s"));
+  const pageCount = Math.max(1,Math.ceil(data.total/SAVED_PAGE_SIZE));
+  setText("saved-page-label","Page "+(savedPage+1)+" of "+pageCount);
+  savedPreviousButton.disabled = savedPage===0;
+  savedNextButton.disabled = (savedPage+1)*SAVED_PAGE_SIZE>=data.total;
+
+  if(data.items.length===0) {
+    const empty=document.createElement("p");
+    empty.className="saved-empty";
+    empty.textContent=data.query ? "No saved scenarios match this search." : "No saved scenarios yet. Save your first policy design above.";
+    savedList.append(empty);
+    return;
+  }
+
+  for(const record of data.items) {
+    const item=document.createElement("article");
+    item.className="saved-item";
+    const details=document.createElement("div");
+    details.className="saved-item-details";
+    const title=document.createElement("h3");
+    title.textContent=record.name;
+    const note=document.createElement("p");
+    note.textContent=record.notes || "No notes";
+    const meta=document.createElement("small");
+    const date=new Date(record.updated_at);
+    meta.textContent="Updated "+(Number.isNaN(date.getTime()) ? record.updated_at : date.toLocaleString("en-IN"));
+    details.append(title,note,meta);
+
+    const controls=document.createElement("div");
+    controls.className="saved-item-actions";
+    const loadButton=document.createElement("button");
+    loadButton.className="secondary-button";
+    loadButton.type="button";
+    loadButton.textContent="Load";
+    loadButton.setAttribute("aria-label","Load "+record.name);
+    loadButton.addEventListener("click",()=>applySavedScenario(record));
+    controls.append(loadButton);
+    if(currentUser.role!=="viewer") {
+      const deleteButton=document.createElement("button");
+      deleteButton.className="danger-button";
+      deleteButton.type="button";
+      deleteButton.textContent="Delete";
+      deleteButton.setAttribute("aria-label","Delete "+record.name);
+      deleteButton.addEventListener("click",()=>deleteSavedScenario(record.id,record.name));
+      controls.append(deleteButton);
+    }
+    item.append(details,controls);
+    savedList.append(item);
+  }
+}
+
+function applySavedScenario(record) {
+  const scenario=record.scenario;
+  const displayValues={
+    ...scenario,
+    take_up_rate:scenario.take_up_rate*100,
+    eligible_share:scenario.eligible_share*100,
+    administration_rate:scenario.administration_rate*100,
+    income_volatility:scenario.income_volatility*100,
+  };
+  for(const [name,value] of Object.entries(displayValues)) {
+    const field=form.elements.namedItem(name);
+    if(field) field.value=String(value);
+  }
+  savedForm.elements.namedItem("name").value=record.name;
+  savedForm.elements.namedItem("notes").value=record.notes || "";
+  selectedScenarioId=record.id;
+  document.getElementById("save-scenario-button").textContent="Update selected design";
+  setSavedMessage("Loaded "+record.name+". Run it again or update the saved design.","success");
+  runSimulation();
+  document.getElementById("scenario").scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+async function persistScenario(asCopy=false) {
+  const name=savedForm.elements.namedItem("name").value.trim();
+  const notes=savedForm.elements.namedItem("notes").value.trim();
+  const scenario=readScenario();
+  const isUpdate=selectedScenarioId!==null && !asCopy;
+  const path=isUpdate ? "/api/scenarios/"+selectedScenarioId : "/api/scenarios";
+  const response=await apiFetch(path,{
+    method:isUpdate ? "PUT" : "POST",
+    headers:{"Content-Type":"application/json","Accept":"application/json"},
+    body:JSON.stringify({name,notes,scenario}),
+  });
+  const data=await response.json();
+  if(!response.ok) throw new Error(showRequestError(data,"Unable to save this scenario."));
+  selectedScenarioId=data.scenario.id;
+  document.getElementById("save-scenario-button").textContent="Update selected design";
+  setSavedMessage(isUpdate ? "Saved design updated." : "Scenario saved to the local library.","success");
+  await loadSavedScenarios();
+}
+
+async function saveScenario(event) {
+  event.preventDefault();
+  const button=document.getElementById("save-scenario-button");
+  button.disabled=true;
+  setSavedMessage("Saving scenario…");
+  try {
+    await persistScenario(false);
+  } catch(error) {
+    setSavedMessage(error instanceof Error?error.message:"Unable to save this scenario.","error");
+  } finally {
+    button.disabled=false;
+  }
+}
+
+async function saveScenarioCopy() {
+  saveCopyButton.disabled=true;
+  setSavedMessage("Saving a new scenario copy…");
+  const previousId=selectedScenarioId;
+  selectedScenarioId=null;
+  try {
+    await persistScenario(true);
+    if(previousId!==null) setSavedMessage("A new copy was saved. The original design was not changed.","success");
+  } catch(error) {
+    selectedScenarioId=previousId;
+    setSavedMessage(error instanceof Error?error.message:"Unable to save this scenario copy.","error");
+  } finally {
+    saveCopyButton.disabled=false;
+  }
+}
+
+async function deleteSavedScenario(id,name) {
+  if(!window.confirm("Delete the saved scenario '"+name+"'? This cannot be undone.")) return;
+  try {
+    const response=await apiFetch("/api/scenarios/"+id,{method:"DELETE"});
+    if(!response.ok) {
+      const data=await response.json();
+      throw new Error(showRequestError(data,"Unable to delete this scenario."));
+    }
+    if(selectedScenarioId===id) {
+      selectedScenarioId=null;
+      document.getElementById("save-scenario-button").textContent="Save current design";
+      setSavedMessage("The selected saved scenario was deleted.");
+    }
+    await loadSavedScenarios();
+  } catch(error) {
+    setSavedMessage(error instanceof Error?error.message:"Unable to delete this scenario.","error");
+  }
+}
+
+savedForm.addEventListener("submit",saveScenario);
+saveCopyButton.addEventListener("click",saveScenarioCopy);
+savedPreviousButton.addEventListener("click",()=>{
+  if(savedPage>0) { savedPage-=1; loadSavedScenarios(); }
+});
+savedNextButton.addEventListener("click",()=>{
+  savedPage+=1; loadSavedScenarios();
+});
+savedSearchInput.addEventListener("input",()=>{
+  window.clearTimeout(savedSearchTimer);
+  savedSearchTimer=window.setTimeout(()=>{
+    savedPage=0;
+    loadSavedScenarios();
+  },250);
+});
+initializeAuth();
 
 compareButton.addEventListener("click",runComparison);
 sensitivityButton.addEventListener("click",runSensitivity);
