@@ -30,6 +30,8 @@ const adminUsersPanel = document.querySelector("#admin-users-panel");
 const createUserForm = document.querySelector("#create-user-form");
 const userAdminMessage = document.querySelector("#user-admin-message");
 const usersBody = document.querySelector("#users-body");
+const resetPasswordDialog = document.querySelector("#reset-password-dialog");
+const resetPasswordForm = document.querySelector("#reset-password-form");
 let csrfToken = "";
 let currentUser = null;
 
@@ -39,11 +41,15 @@ async function apiFetch(path, options={}) {
   if(["POST","PUT","PATCH","DELETE"].includes(method) && csrfToken && path !== "/api/auth/login") {
     headers.set("X-CSRF-Token",csrfToken);
   }
-  return window.fetch(path,{
+  const response=await window.fetch(path,{
     ...options,
     headers,
     credentials:"same-origin",
   });
+  if(response.status===401 && path!=="/api/auth/me" && path!=="/api/auth/login") {
+    showLoginScreen("Your session has expired. Sign in again to continue.");
+  }
+  return response;
 }
 
 function setLoginMessage(value,state="") {
@@ -57,6 +63,7 @@ function showAuthenticatedWorkspace(user) {
   document.querySelector(".app-shell").hidden=false;
   document.getElementById("account-label").textContent=user.username+" · "+user.role.toUpperCase();
   adminUsersPanel.hidden=user.role!=="admin";
+  savedForm.hidden=user.role==="viewer";
   loadSavedScenarios();
   if(user.role==="admin") loadAdminUsers();
 }
@@ -415,6 +422,16 @@ function renderAdminUsers(users) {
     action.disabled=user.id===currentUser.id;
     action.addEventListener("click",()=>updateUser(user.id,{is_active:!user.is_active}));
     actionCell.append(action);
+    const resetButton=document.createElement("button");
+    resetButton.type="button";
+    resetButton.className="secondary-button";
+    resetButton.textContent="Reset password";
+    resetButton.addEventListener("click",()=>{
+      resetPasswordForm.elements.namedItem("user_id").value=String(user.id);
+      resetPasswordForm.elements.namedItem("password").value="";
+      resetPasswordDialog.showModal();
+    });
+    actionCell.append(resetButton);
     row.append(name,roleCell,status,actionCell);
     usersBody.append(row);
   }
@@ -462,6 +479,26 @@ async function createUser(event) {
 }
 
 createUserForm.addEventListener("submit",createUser);
+
+
+resetPasswordForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const userId=Number(resetPasswordForm.elements.namedItem("user_id").value);
+  const password=resetPasswordForm.elements.namedItem("password").value;
+  const button=document.getElementById("confirm-password-reset");
+  button.disabled=true;
+  try {
+    await updateUser(userId,{password});
+    resetPasswordDialog.close();
+    resetPasswordForm.reset();
+  } finally {
+    button.disabled=false;
+  }
+});
+document.getElementById("cancel-password-reset").addEventListener("click",()=>{
+  resetPasswordDialog.close();
+  resetPasswordForm.reset();
+});
 
 function setSavedMessage(text, state="") {
   savedMessage.textContent = text;
@@ -536,13 +573,16 @@ function renderSavedScenarios(data) {
     loadButton.textContent="Load";
     loadButton.setAttribute("aria-label","Load "+record.name);
     loadButton.addEventListener("click",()=>applySavedScenario(record));
-    const deleteButton=document.createElement("button");
-    deleteButton.className="danger-button";
-    deleteButton.type="button";
-    deleteButton.textContent="Delete";
-    deleteButton.setAttribute("aria-label","Delete "+record.name);
-    deleteButton.addEventListener("click",()=>deleteSavedScenario(record.id,record.name));
-    controls.append(loadButton,deleteButton);
+    controls.append(loadButton);
+    if(currentUser.role!=="viewer") {
+      const deleteButton=document.createElement("button");
+      deleteButton.className="danger-button";
+      deleteButton.type="button";
+      deleteButton.textContent="Delete";
+      deleteButton.setAttribute("aria-label","Delete "+record.name);
+      deleteButton.addEventListener("click",()=>deleteSavedScenario(record.id,record.name));
+      controls.append(deleteButton);
+    }
     item.append(details,controls);
     savedList.append(item);
   }
