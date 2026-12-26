@@ -77,7 +77,7 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertIn("compare", body["capabilities"])
             self.assertIn("scenarios", body["capabilities"])
             self.assertIn("authentication", body["capabilities"])
-            self.assertEqual(body["version"], "2.1.0")
+            self.assertEqual(body["version"], "2.2.0")
             self.assertEqual(body["storage"]["status"], "ok")
             self.assertEqual(body["storage"]["schema_version"], 2)
 
