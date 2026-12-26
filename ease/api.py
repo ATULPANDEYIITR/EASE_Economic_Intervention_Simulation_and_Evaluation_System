@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from functools import partial
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import hmac
 import logging
 import os
 from pathlib import Path
@@ -14,6 +16,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
+from .auth import AuthService, AuthenticationError
 from .engine import compare_scenarios, sensitivity_analysis, simulate
 from .models import Scenario, ScenarioError
 from .storage import ScenarioStore
@@ -106,15 +109,18 @@ class EASERequestHandler(BaseHTTPRequestHandler):
 
     def __init__(
         self, *args: Any, web_root: Path = DEFAULT_WEB_ROOT,
-        scenario_store: ScenarioStore, **kwargs: Any,
+        scenario_store: ScenarioStore, auth_service: AuthService, **kwargs: Any,
     ):
         self.web_root = web_root.resolve()
         self.scenario_store = scenario_store
+        self.auth_service = auth_service
+        self._auth_context: dict[str, Any] | None = None
         super().__init__(*args, **kwargs)
 
     def _send_bytes(
         self, status: int, content: bytes, content_type: str,
         *, cache_control: str = "no-store",
+        extra_headers: dict[str, str] | None = None,
     ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -129,15 +135,107 @@ class EASERequestHandler(BaseHTTPRequestHandler):
             "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
             "base-uri 'self'; frame-ancestors 'none'",
         )
+        for name, value in (extra_headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         if content:
             self.wfile.write(content)
 
-    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+    def _send_json(
+        self, status: int, payload: dict[str, Any],
+        *, extra_headers: dict[str, str] | None = None,
+    ) -> None:
         content = json.dumps(
             payload, allow_nan=False, separators=(",", ":")
         ).encode("utf-8")
-        self._send_bytes(status, content, "application/json; charset=utf-8")
+        self._send_bytes(
+            status, content, "application/json; charset=utf-8",
+            extra_headers=extra_headers,
+        )
+
+    def _session_token(self) -> str | None:
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie", ""))
+        except Exception:
+            return None
+        morsel = cookie.get("ease_session")
+        return morsel.value if morsel is not None else None
+
+    def _current_session(self) -> dict[str, Any] | None:
+        if self._auth_context is None:
+            self._auth_context = self.auth_service.get_session(self._session_token())
+        return self._auth_context
+
+    def _require_auth(
+        self, *, roles: set[str] | None = None, csrf: bool = False,
+    ) -> dict[str, Any] | None:
+        context = self._current_session()
+        if context is None:
+            self._send_json(401, {"error": "Authentication is required."})
+            return None
+        user = context["user"]
+        if roles is not None and user["role"] not in roles:
+            self._send_json(403, {"error": "Your account does not have permission to perform this action."})
+            return None
+        if csrf:
+            supplied = self.headers.get("X-CSRF-Token", "")
+            expected = context["csrf_token"]
+            if not supplied or not hmac.compare_digest(supplied, expected):
+                self._send_json(403, {"error": "The CSRF token is missing or invalid. Refresh your session and retry."})
+                return None
+        return context
+
+    @staticmethod
+    def _cookie_header(token: str, *, clear: bool = False) -> str:
+        parts = [
+            f"ease_session={token}",
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Strict",
+            "Max-Age=0" if clear else "Max-Age=43200",
+        ]
+        if os.environ.get("EASE_COOKIE_SECURE", "0").strip().lower() in {"1", "true", "yes"}:
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def _handle_login(self) -> None:
+        try:
+            payload = self._read_json_body()
+            if not isinstance(payload, dict) or set(payload) != {"username", "password"}:
+                raise RequestBodyError(400, "Login requires only username and password.")
+            user = self.auth_service.authenticate(payload["username"], payload["password"])
+            if user is None:
+                self._send_json(401, {"error": "Invalid username or password."})
+                return
+            token, csrf_token, expires_at = self.auth_service.create_session(user["id"])
+        except RequestBodyError as exc:
+            self._send_body_error(exc)
+            return
+        except (ValueError, TypeError) as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        self._auth_context = None
+        self._send_json(
+            200,
+            {"user": user, "csrf_token": csrf_token, "expires_at": expires_at},
+            extra_headers={"Set-Cookie": self._cookie_header(token)},
+        )
+
+    def _handle_logout(self) -> None:
+        context = self._require_auth(csrf=True)
+        if context is None:
+            return
+        self.auth_service.revoke_session(self._session_token())
+        self._auth_context = None
+        self._send_json(
+            200, {"status": "signed_out"},
+            extra_headers={"Set-Cookie": self._cookie_header("", clear=True)},
+        )
+
+    def _owner_scope(self) -> tuple[int, bool]:
+        user = self._current_session()["user"]
+        return user["id"], user["role"] == "admin"
 
     def do_GET(self) -> None:
         parsed_url = urlsplit(self.path)
@@ -152,35 +250,58 @@ class EASERequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, {
                 "status": "ok", "service": "EASE", "version": __version__,
                 "storage": storage_status,
-                "capabilities": ["simulate", "compare", "sensitivity", "scenarios"],
+                "capabilities": ["simulate", "compare", "sensitivity", "scenarios", "authentication", "roles"],
             })
             return
-        if request_path == "/api/scenarios":
-            try:
-                query = parse_qs(parsed_url.query, keep_blank_values=True, strict_parsing=False)
-                if set(query) - {"q", "limit", "offset"} or any(len(values) != 1 for values in query.values()):
-                    raise ValueError("Use only one q, limit, and offset query parameter.")
-                limit = int(query.get("limit", ["25"])[0])
-                offset = int(query.get("offset", ["0"])[0])
-                result = self.scenario_store.list(
-                    query=query.get("q", [""])[0], limit=limit, offset=offset,
-                )
-            except (ValueError, TypeError) as exc:
-                self._send_json(400, {"error": str(exc)})
-                return
-            self._send_json(200, result)
-            return
-        scenario_match = re.fullmatch(r"/api/scenarios/([1-9][0-9]{0,9})", request_path)
-        if scenario_match:
-            record = self.scenario_store.get(int(scenario_match.group(1)))
-            if record is None:
-                self._send_json(404, {"error": "Saved scenario not found."})
-            else:
-                self._send_json(200, {"scenario": record})
-            return
+
         if request_path.startswith("/api/"):
-            self._send_json(404, {"error": "API endpoint not found."})
-            return
+            context = self._require_auth()
+            if context is None:
+                return
+            if request_path == "/api/auth/me":
+                self._send_json(200, {
+                    "user": context["user"],
+                    "csrf_token": context["csrf_token"],
+                    "expires_at": context["expires_at"],
+                })
+                return
+            if request_path == "/api/users":
+                if self._require_auth(roles={"admin"}) is None:
+                    return
+                self._send_json(200, {"users": self.auth_service.list_users()})
+                return
+            if request_path == "/api/scenarios":
+                user_id, include_all = self._owner_scope()
+                try:
+                    query = parse_qs(parsed_url.query, keep_blank_values=True, strict_parsing=False)
+                    if set(query) - {"q", "limit", "offset"} or any(len(values) != 1 for values in query.values()):
+                        raise ValueError("Use only one q, limit, and offset query parameter.")
+                    limit = int(query.get("limit", ["25"])[0])
+                    offset = int(query.get("offset", ["0"])[0])
+                    result = self.scenario_store.list(
+                        owner_user_id=user_id, include_all=include_all,
+                        query=query.get("q", [""])[0], limit=limit, offset=offset,
+                    )
+                except (ValueError, TypeError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, result)
+                return
+            scenario_match = re.fullmatch(r"/api/scenarios/([1-9][0-9]{0,9})", request_path)
+            if scenario_match:
+                user_id, include_all = self._owner_scope()
+                record = self.scenario_store.get(
+                    int(scenario_match.group(1)), owner_user_id=user_id,
+                    include_all=include_all,
+                )
+                if record is None:
+                    self._send_json(404, {"error": "Saved scenario not found."})
+                else:
+                    self._send_json(200, {"scenario": record})
+                return
+            if request_path.startswith("/api/"):
+                self._send_json(404, {"error": "API endpoint not found."})
+                return
 
         relative_path = (
             "index.html" if request_path in {"", "/"} else request_path.lstrip("/")
@@ -251,11 +372,45 @@ class EASERequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         route = urlsplit(self.path).path
+        if route == "/api/auth/login":
+            self._handle_login()
+            return
+        if route == "/api/auth/logout":
+            self._handle_logout()
+            return
+
+        context = self._require_auth(csrf=True)
+        if context is None:
+            return
+        user = context["user"]
+
+        if route == "/api/users":
+            if self._require_auth(roles={"admin"}, csrf=True) is None:
+                return
+            try:
+                payload = self._read_json_body()
+                if not isinstance(payload, dict) or set(payload) != {"username", "password", "role"}:
+                    raise ValueError("User creation requires username, password, and role.")
+                created = self.auth_service.create_user(
+                    payload["username"], payload["password"], payload["role"],
+                )
+            except RequestBodyError as exc:
+                self._send_body_error(exc)
+                return
+            except (ValueError, TypeError) as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            self._send_json(201, {"user": created})
+            return
+
         supported_routes = {
             "/api/simulate", "/api/compare", "/api/sensitivity", "/api/scenarios",
         }
         if route not in supported_routes:
             self._send_json(404, {"error": "API endpoint not found."})
+            return
+        if route == "/api/scenarios" and user["role"] not in {"admin", "analyst"}:
+            self._send_json(403, {"error": "Viewer accounts cannot save or modify policy scenarios."})
             return
 
         try:
@@ -291,7 +446,8 @@ class EASERequestHandler(BaseHTTPRequestHandler):
                     )
                 scenario = Scenario.from_mapping(payload["scenario"])
                 record = self.scenario_store.create(
-                    payload["name"], payload.get("notes", ""), scenario.to_dict()
+                    payload["name"], payload.get("notes", ""), scenario.to_dict(),
+                    owner_user_id=user["id"],
                 )
                 self._send_json(201, {"scenario": record})
                 return
@@ -311,10 +467,48 @@ class EASERequestHandler(BaseHTTPRequestHandler):
         self._send_json(200, result)
 
     def do_PUT(self) -> None:
+        context = self._require_auth(csrf=True)
+        if context is None:
+            return
         request_path = urlsplit(self.path).path
+        user = context["user"]
+
+        user_match = re.fullmatch(r"/api/users/([1-9][0-9]{0,9})", request_path)
+        if user_match:
+            if self._require_auth(roles={"admin"}, csrf=True) is None:
+                return
+            try:
+                payload = self._read_json_body()
+                if (
+                    not isinstance(payload, dict)
+                    or not payload
+                    or set(payload) - {"role", "is_active", "password"}
+                ):
+                    raise ValueError("User update accepts role, is_active, and/or password.")
+                updated = self.auth_service.update_user(
+                    int(user_match.group(1)),
+                    role=payload.get("role"),
+                    is_active=payload.get("is_active"),
+                    password=payload.get("password"),
+                )
+            except RequestBodyError as exc:
+                self._send_body_error(exc)
+                return
+            except (ValueError, TypeError) as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            if updated is None:
+                self._send_json(404, {"error": "User not found."})
+            else:
+                self._send_json(200, {"user": updated})
+            return
+
         match = re.fullmatch(r"/api/scenarios/([1-9][0-9]{0,9})", request_path)
         if not match:
             self._send_json(404, {"error": "API endpoint not found."})
+            return
+        if user["role"] not in {"admin", "analyst"}:
+            self._send_json(403, {"error": "Viewer accounts cannot update policy scenarios."})
             return
         try:
             payload = self._read_json_body()
@@ -329,7 +523,8 @@ class EASERequestHandler(BaseHTTPRequestHandler):
             scenario = Scenario.from_mapping(payload["scenario"])
             record = self.scenario_store.update(
                 int(match.group(1)), payload["name"], payload.get("notes", ""),
-                scenario.to_dict(),
+                scenario.to_dict(), owner_user_id=user["id"],
+                include_all=user["role"] == "admin",
             )
         except RequestBodyError as exc:
             self._send_body_error(exc)
@@ -346,12 +541,22 @@ class EASERequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"scenario": record})
 
     def do_DELETE(self) -> None:
+        context = self._require_auth(csrf=True)
+        if context is None:
+            return
+        user = context["user"]
         request_path = urlsplit(self.path).path
         match = re.fullmatch(r"/api/scenarios/([1-9][0-9]{0,9})", request_path)
         if not match:
             self._send_json(404, {"error": "API endpoint not found."})
             return
-        if not self.scenario_store.delete(int(match.group(1))):
+        if user["role"] not in {"admin", "analyst"}:
+            self._send_json(403, {"error": "Viewer accounts cannot delete policy scenarios."})
+            return
+        if not self.scenario_store.delete(
+            int(match.group(1)), owner_user_id=user["id"],
+            include_all=user["role"] == "admin",
+        ):
             self._send_json(404, {"error": "Saved scenario not found."})
             return
         self._send_bytes(204, b"", "application/json; charset=utf-8")
@@ -372,8 +577,10 @@ def create_server(
     if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
         raise ValueError("max_workers must be a positive integer.")
     store = ScenarioStore(database_path or DEFAULT_DATABASE_PATH)
+    auth_service = AuthService(store)
     handler = partial(
         EASERequestHandler, web_root=web_root, scenario_store=store,
+        auth_service=auth_service,
     )
     return BoundedThreadingHTTPServer((host, port), handler, max_workers=max_workers)
 
