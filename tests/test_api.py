@@ -1,5 +1,7 @@
 import json
+import socket
 import threading
+import time
 import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -124,6 +126,49 @@ class ApiIntegrationTests(unittest.TestCase):
             urlopen(f"{self.base_url}/api/unknown", timeout=3)
         self.assertEqual(error.exception.code, 404)
 
+
+    def test_duplicate_json_object_properties_are_rejected(self):
+        request = Request(
+            f"{self.base_url}/api/simulate",
+            data=b'{"replications":50,"replications":60}',
+            headers={"Content-Type": "application/json"}, method="POST",
+        )
+        with self.assertRaises(HTTPError) as error:
+            urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 400)
+
+    def test_nonstandard_json_numeric_constants_are_rejected(self):
+        request = Request(
+            f"{self.base_url}/api/simulate",
+            data=b'{"mean_income":NaN}',
+            headers={"Content-Type": "application/json"}, method="POST",
+        )
+        with self.assertRaises(HTTPError) as error:
+            urlopen(request, timeout=3)
+        self.assertEqual(error.exception.code, 400)
+
+    def test_server_returns_503_when_worker_limit_is_reached(self):
+        server = create_server("127.0.0.1", 0, max_workers=1)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        blocker = socket.create_connection(("127.0.0.1", server.server_port), timeout=2)
+        try:
+            # Leave the first request header incomplete so it holds the only worker.
+            blocker.sendall(b"GET /api/health HTTP/1.1\\r\\nHost: localhost\\r\\n")
+            time.sleep(0.6)
+            with self.assertRaises(HTTPError) as error:
+                urlopen(f"http://127.0.0.1:{server.server_port}/api/health", timeout=3)
+            self.assertEqual(error.exception.code, 503)
+            self.assertIn("busy", error.exception.read().decode("utf-8"))
+        finally:
+            blocker.close()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_server_rejects_invalid_worker_limit(self):
+        with self.assertRaises(ValueError):
+            create_server("127.0.0.1", 0, max_workers=0)
 
 if __name__ == "__main__":
     unittest.main()
