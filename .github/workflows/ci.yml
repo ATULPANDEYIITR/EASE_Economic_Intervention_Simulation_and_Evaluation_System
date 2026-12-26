@@ -81,7 +81,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --detach --name ease-ci --publish 8000:8000 ease:ci
+          docker run --detach --name ease-ci --publish 127.0.0.1:8000:8000 ease:ci
           cleanup() {
             docker logs ease-ci || true
             docker rm --force ease-ci >/dev/null 2>&1 || true
