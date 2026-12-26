@@ -508,6 +508,20 @@ class EASERequestHandler(BaseHTTPRequestHandler):
                 return
             if updated is None:
                 self._send_json(404, {"error": "User not found."})
+            elif (
+                int(user_match.group(1)) == user["id"]
+                and (
+                    payload.get("role", user["role"]) != user["role"]
+                    or payload.get("is_active") is False
+                    or "password" in payload
+                )
+            ):
+                self.auth_service.revoke_session(self._session_token())
+                self._auth_context = None
+                self._send_json(
+                    200, {"user": updated, "reauthentication_required": True},
+                    extra_headers={"Set-Cookie": self._cookie_header("", clear=True)},
+                )
             else:
                 self._send_json(200, {"user": updated})
             return
