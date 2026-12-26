@@ -405,7 +405,7 @@ Keep backups outside the repository and test restore procedures before relying o
 - Session cookies are `HttpOnly` and `SameSite=Strict`; enable `EASE_COOKIE_SECURE=1` when a trusted TLS terminator serves the application over HTTPS.
 - The local sign-in rate limiter is in-memory and per process; general API request quotas, TLS termination and public multi-tenant operations are not included. Do not expose the service directly to the public internet.
 - SQLite schema version 2 stores user accounts, hashed session tokens, and owner-scoped named policy inputs; it does not store individual simulation result snapshots or household microdata. Version-1 databases are migrated on startup, and the first administrator adopts legacy unowned scenarios.
-- The container listens on all interfaces inside its network namespace for Docker bridge access. Publish the host port only on loopback (`127.0.0.1:8000:8000`); avoid `-p 8000:8000`, which may expose the unauthenticated service on other host interfaces.
+- The container listens on all interfaces inside its network namespace for Docker bridge access. Publish the host port only on loopback (`127.0.0.1:8000:8000`); avoid `-p 8000:8000`, which may publish the authenticated service on other host interfaces.
 - Never commit `.env` files, credentials, survey data containing personal information, or sensitive administrative records.
 
 ## Troubleshooting
