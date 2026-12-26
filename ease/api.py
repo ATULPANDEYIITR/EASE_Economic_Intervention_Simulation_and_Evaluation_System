@@ -369,6 +369,8 @@ def create_server(
     database_path: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     """Create a bounded HTTP server with a persistent scenario library."""
+    if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
+        raise ValueError("max_workers must be a positive integer.")
     store = ScenarioStore(database_path or DEFAULT_DATABASE_PATH)
     handler = partial(
         EASERequestHandler, web_root=web_root, scenario_store=store,
@@ -378,6 +380,10 @@ def create_server(
 
 def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
     """Run the local EASE web application until interrupted."""
+    logging.basicConfig(
+        level=os.environ.get("EASE_LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
     server = create_server(host, port)
     print(f"EASE is available at http://{host}:{server.server_port}")
     print("Press Ctrl+C to stop the server.")
