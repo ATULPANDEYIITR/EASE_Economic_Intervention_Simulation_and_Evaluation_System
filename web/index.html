@@ -10,7 +10,19 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <div class="app-shell">
+  <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+    <form class="auth-card" id="login-form">
+      <div class="auth-brand"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span><strong>EASE</strong></div>
+      <div class="panel-kicker">SECURE POLICY WORKSPACE</div>
+      <h1 id="auth-title">Sign in to EASE</h1>
+      <p>Use the account provided by your EASE administrator.</p>
+      <label class="field"><span>Username</span><input name="username" autocomplete="username" required maxlength="32" autofocus></label>
+      <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required maxlength="1024></label>
+      <button class="primary-button" id="login-button" type="submit">Sign in</button>
+      <p class="form-message" id="login-message" role="status" aria-live="polite">Accounts are provisioned by an administrator. Public registration is disabled.</p>
+    </form>
+  </section>
+  <div class="app-shell" hidden>
     <aside class="sidebar" aria-label="Primary navigation">
       <a class="brand" href="/" aria-label="EASE home">
         <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -28,7 +40,7 @@
     <main class="main-content">
       <header class="topbar">
         <div class="breadcrumbs"><span>Workspace</span><span class="crumb-divider">/</span><strong>Intervention evaluation</strong></div>
-        <div class="topbar-right"><span class="live-indicator"></span><span>ENGINE READY</span><span class="version-tag">v2.1.0</span></div>
+        <div class="topbar-right"><span class="live-indicator"></span><span>ENGINE READY</span><span class="version-tag">v2.1.0</span><span class="account-label" id="account-label">SIGNED IN</span><button class="secondary-button signout-button" id="logout-button" type="button">Sign out</button></div>
       </header>
       <section class="page-heading" id="overview">
         <div><div class="eyebrow">ECONOMIC POLICY LAB <span class="eyebrow-line"></span></div><h1>Intervention <span>simulation</span></h1><p class="page-subtitle">Compare universal and targeted transfers, quantify poverty severity, and stress-test fiscal and welfare outcomes.</p></div>
@@ -154,6 +166,28 @@
           <button class="secondary-button" type="button" id="saved-previous" disabled>Previous</button>
           <span id="saved-page-label">Page 1</span>
           <button class="secondary-button" type="button" id="saved-next" disabled>Next</button>
+        </div>
+      </section>
+      <section class="panel saved-panel admin-users-panel" id="admin-users-panel" aria-labelledby="admin-users-title" hidden>
+        <div class="panel-heading">
+          <div><div class="panel-kicker">ACCESS CONTROL</div><h2 id="admin-users-title">User administration</h2>
+            <p class="panel-description">Create analyst and viewer accounts, change roles, and disable accounts. Only administrators can access this panel.</p>
+          </div>
+          <span class="input-count" id="user-count">0 USERS</span>
+        </div>
+        <form id="create-user-form" class="saved-form">
+          <div class="saved-fields admin-user-fields">
+            <label class="field"><span>Username</span><input name="username" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,31}" autocomplete="off" required></label>
+            <label class="field"><span>Temporary password</span><input name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></label>
+            <label class="field"><span>Role</span><select name="role"><option value="analyst">Analyst</option><option value="viewer">Viewer</option><option value="admin">Administrator</option></select></label>
+          </div>
+          <div class="saved-form-actions">
+            <button class="primary-button" id="create-user-button" type="submit">Create account</button>
+            <p class="form-message" id="user-admin-message" role="status" aria-live="polite">Share temporary credentials securely. Users should change credentials through an administrator-managed reset.</p>
+          </div>
+        </form>
+        <div class="table-scroll user-table-scroll">
+          <table class="analysis-table"><thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody id="users-body"></tbody></table>
         </div>
       </section>
       <footer class="footer"><span>© 2026 EASE · ECONOMIC INTERVENTION SIMULATION &amp; EVALUATION SYSTEM</span><span>LOCAL-FIRST · REPRODUCIBLE · OPEN MODEL</span></footer>
