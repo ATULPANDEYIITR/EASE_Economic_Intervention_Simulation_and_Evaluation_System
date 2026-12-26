@@ -4,6 +4,12 @@ All notable changes to EASE are documented here.
 
 ## [Unreleased]
 
+### Added
+- SQLite-backed saved scenario library with create, search, pagination, read, update, and delete operations.
+- Responsive dashboard workspace for loading, updating, copying, searching, and deleting saved policy designs.
+- Docker Compose deployment with persistent named storage and a restricted container runtime.
+- Deployment operations guide and SQLite backup instructions.
+
 ### Security and reliability
 - Bound HTTP request concurrency to 16 workers and added a 10-second socket inactivity timeout.
 - Reject duplicate JSON object properties, non-standard numeric constants, transfer-encoding requests, and ambiguous or excessively long content-length headers.
