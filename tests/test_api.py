@@ -1,8 +1,10 @@
 import json
 import socket
 import threading
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -12,7 +14,9 @@ from ease.api import create_server
 class ApiIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = create_server("127.0.0.1", 0)
+        cls.temporary_directory = tempfile.TemporaryDirectory()
+        database_path = Path(cls.temporary_directory.name) / "ease.sqlite3"
+        cls.server = create_server("127.0.0.1", 0, database_path=database_path)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.base_url = f"http://127.0.0.1:{cls.server.server_port}"
@@ -22,14 +26,22 @@ class ApiIntegrationTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=2)
+        cls.temporary_directory.cleanup()
 
-    def _post_json(self, path, body):
+    def _request_json(self, method, path, body):
         request = Request(
             f"{self.base_url}{path}", data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"}, method="POST",
+            headers={"Content-Type": "application/json"}, method=method,
         )
         with urlopen(request, timeout=8) as response:
-            return response.status, json.loads(response.read())
+            payload = json.loads(response.read()) if response.length != 0 else {}
+            return response.status, payload
+
+    def _post_json(self, path, body):
+        return self._request_json("POST", path, body)
+
+    def _put_json(self, path, body):
+        return self._request_json("PUT", path, body)
 
     def test_health_endpoint(self):
         with urlopen(f"{self.base_url}/api/health", timeout=3) as response:
@@ -178,6 +190,67 @@ class ApiIntegrationTests(unittest.TestCase):
             client.sendall(request)
             response = client.recv(4096)
         self.assertTrue(response.startswith(b"HTTP/1.0 413"))
+
+
+    def test_scenario_library_create_list_read_update_and_delete(self):
+        status, created = self._post_json("/api/scenarios", {
+            "name": "Universal cash transfer",
+            "notes": "Base case for appraisal",
+            "scenario": {"replications": 50, "seed": 12},
+        })
+        self.assertEqual(status, 201)
+        record = created["scenario"]
+        self.assertEqual(record["name"], "Universal cash transfer")
+        self.assertEqual(record["scenario"]["replications"], 50)
+
+        with urlopen(f"{self.base_url}/api/scenarios?q=Universal&limit=10", timeout=3) as response:
+            listing = json.loads(response.read())
+        self.assertEqual(listing["total"], 1)
+        self.assertEqual(listing["items"][0]["id"], record["id"])
+
+        with urlopen(f"{self.base_url}/api/scenarios/{record['id']}", timeout=3) as response:
+            detail = json.loads(response.read())["scenario"]
+        self.assertEqual(detail["notes"], "Base case for appraisal")
+
+        status, updated = self._put_json(f"/api/scenarios/{record['id']}", {
+            "name": "Universal transfer - reviewed",
+            "notes": "Updated notes",
+            "scenario": {"replications": 100, "seed": 13},
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(updated["scenario"]["name"], "Universal transfer - reviewed")
+        self.assertEqual(updated["scenario"]["scenario"]["seed"], 13)
+
+        request = Request(
+            f"{self.base_url}/api/scenarios/{record['id']}", method="DELETE",
+        )
+        with urlopen(request, timeout=3) as response:
+            self.assertEqual(response.status, 204)
+        with self.assertRaises(HTTPError) as error:
+            urlopen(f"{self.base_url}/api/scenarios/{record['id']}", timeout=3)
+        self.assertEqual(error.exception.code, 404)
+
+    def test_scenario_library_rejects_invalid_records_and_queries(self):
+        for payload in (
+            {"name": "", "scenario": {"replications": 50}},
+            {"name": "Missing scenario"},
+            {"name": "Bad scenario", "scenario": {"unknown": 1}},
+        ):
+            with self.subTest(payload=payload):
+                request = Request(
+                    f"{self.base_url}/api/scenarios", data=json.dumps(payload).encode(),
+                    headers={"Content-Type": "application/json"}, method="POST",
+                )
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(request, timeout=3)
+                self.assertEqual(error.exception.code, 400)
+
+        with self.assertRaises(HTTPError) as error:
+            urlopen(f"{self.base_url}/api/scenarios?limit=500", timeout=3)
+        self.assertEqual(error.exception.code, 400)
+        with self.assertRaises(HTTPError) as error:
+            urlopen(f"{self.base_url}/api/scenarios?limit=10&limit=20", timeout=3)
+        self.assertEqual(error.exception.code, 400)
 
     def test_server_rejects_invalid_worker_limit(self):
         with self.assertRaises(ValueError):
