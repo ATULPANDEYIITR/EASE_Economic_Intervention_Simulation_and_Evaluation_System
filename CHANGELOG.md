@@ -5,8 +5,8 @@ All notable changes to EASE are documented here.
 ## [Unreleased]
 
 ### Security and reliability
-- Bound HTTP request concurrency to 16 workers and added a 10-second socket read timeout.
-- Reject duplicate JSON object properties, non-standard numeric constants, transfer-encoding requests, and ambiguous content-length headers.
+- Bound HTTP request concurrency to 16 workers and added a 10-second socket inactivity timeout.
+- Reject duplicate JSON object properties, non-standard numeric constants, transfer-encoding requests, and ambiguous or excessively long content-length headers.
 - Return a retryable HTTP 503 response when the worker budget is exhausted.
 - Document loopback-only host port publishing for the unauthenticated Docker service.
 
