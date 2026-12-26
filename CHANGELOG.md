@@ -15,6 +15,9 @@ All notable changes to EASE are documented here.
 - SQLite readiness reporting in the health endpoint and configurable standard-library request logging.
 - Deployment operations guide and SQLite backup instructions.
 
+### Verification
+- EASE 2.2 GitHub Actions run `51929699615` passed all 7 jobs on 2026-12-26, including Python 3.10-3.13, C++17, repository hygiene, and authenticated container restart-persistence.
+
 ### Security and reliability
 - Salted scrypt password hashing, opaque hashed session tokens, 12-hour expiry, session revocation, and an in-process failed-login limit.
 - HttpOnly/SameSite cookies, optional Secure cookie mode, CSRF verification, and last-active-administrator protection.
