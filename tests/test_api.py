@@ -160,7 +160,7 @@ class ApiIntegrationTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 400)
 
     def test_server_returns_503_when_worker_limit_is_reached(self):
-        server = create_server("127.0.0.1", 0, max_workers=1)
+        server = create_server("127.0.0.1", 0, max_workers=1, database_path=Path(self.temporary_directory.name) / "saturation.sqlite3")
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         blocker = socket.create_connection(("127.0.0.1", server.server_port), timeout=2)
