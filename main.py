@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import argparse
+from getpass import getpass
 import json
 import os
 import sys
 
 from ease.engine import compare_scenarios, sensitivity_analysis, simulate
 from ease.models import Scenario, ScenarioError
-from ease.api import serve
+from ease.api import DEFAULT_DATABASE_PATH, serve
+from ease.auth import AuthService, AuthenticationError
+from ease.storage import ScenarioStore
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -61,6 +64,17 @@ def _build_parser() -> argparse.ArgumentParser:
     sensitivity_parser.add_argument("--values", default="12000,24000,36000")
     sensitivity_parser.add_argument("--replications", type=int, default=500)
     sensitivity_parser.add_argument("--seed", type=int, default=42)
+
+    users_parser = commands.add_parser("users", help="manage local EASE user accounts")
+    users_commands = users_parser.add_subparsers(dest="users_command", required=True)
+    create_user_parser = users_commands.add_parser(
+        "create", help="create a user account (initial administrator bootstrap)"
+    )
+    create_user_parser.add_argument("--username", required=True)
+    create_user_parser.add_argument(
+        "--role", choices=("admin", "analyst", "viewer"), default="admin",
+    )
+    users_commands.add_parser("list", help="list local user accounts")
 
     serve_parser = commands.add_parser("serve", help="launch the EASE web dashboard")
     serve_parser.add_argument("--host", default=os.environ.get("EASE_HOST", "127.0.0.1"))
@@ -119,6 +133,27 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     command = args.command or "simulate"
     try:
+        if command == "users":
+            store = ScenarioStore(DEFAULT_DATABASE_PATH)
+            auth = AuthService(store)
+            if args.users_command == "create":
+                password = getpass("New account password (12+ characters): ")
+                confirmation = getpass("Confirm password: ")
+                if password != confirmation:
+                    print("Passwords do not match.", file=sys.stderr)
+                    return 2
+                user = auth.create_user(args.username, password, args.role)
+                print(
+                    f"Created {user['role']} account '{user['username']}' "
+                    f"(user ID {user['id']})."
+                )
+                if user["role"] == "admin":
+                    print("Sign in to the EASE dashboard to manage accounts.")
+                return 0
+            for user in auth.list_users():
+                state = "active" if user["is_active"] else "disabled"
+                print(f"{user['id']:>4}  {user['username']:<32} {user['role']:<8} {state}")
+            return 0
         if command == "serve":
             if not 1 <= args.port <= 65_535:
                 parser.error("--port must be between 1 and 65535.")
@@ -153,8 +188,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             _print_report(result)
         return 0
-    except ScenarioError as exc:
-        print(f"Invalid analysis: {exc}", file=sys.stderr)
+    except (ScenarioError, AuthenticationError) as exc:
+        print(f"EASE error: {exc}", file=sys.stderr)
         return 2
 
 
