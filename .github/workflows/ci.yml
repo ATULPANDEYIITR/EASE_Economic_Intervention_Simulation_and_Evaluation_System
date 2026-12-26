@@ -75,6 +75,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Validate Compose deployment configuration
+        run: docker compose --env-file .env.example config --quiet
       - name: Build container image
         run: docker build --pull --tag ease:ci .
       - name: Start container and verify health endpoint
