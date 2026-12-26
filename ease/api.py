@@ -6,19 +6,31 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
+import os
 from pathlib import Path
+import re
 from threading import BoundedSemaphore
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from .engine import compare_scenarios, sensitivity_analysis, simulate
 from .models import Scenario, ScenarioError
+from .storage import ScenarioStore
 
 LOGGER = logging.getLogger("ease.api")
 MAX_REQUEST_BYTES = 64 * 1024
 MAX_WORKERS = 16
 REQUEST_TIMEOUT_SECONDS = 10.0
 DEFAULT_WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
+DEFAULT_DATABASE_PATH = Path(os.environ.get("EASE_DB_PATH", "data/ease.sqlite3"))
+
+
+class RequestBodyError(ValueError):
+    """An invalid or unsafe HTTP request body with its HTTP response status."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -91,8 +103,12 @@ class EASERequestHandler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(REQUEST_TIMEOUT_SECONDS)
 
-    def __init__(self, *args: Any, web_root: Path = DEFAULT_WEB_ROOT, **kwargs: Any):
+    def __init__(
+        self, *args: Any, web_root: Path = DEFAULT_WEB_ROOT,
+        scenario_store: ScenarioStore, **kwargs: Any,
+    ):
         self.web_root = web_root.resolve()
+        self.scenario_store = scenario_store
         super().__init__(*args, **kwargs)
 
     def _send_bytes(
@@ -123,12 +139,36 @@ class EASERequestHandler(BaseHTTPRequestHandler):
         self._send_bytes(status, content, "application/json; charset=utf-8")
 
     def do_GET(self) -> None:
-        request_path = urlsplit(self.path).path
+        parsed_url = urlsplit(self.path)
+        request_path = parsed_url.path
         if request_path == "/api/health":
             self._send_json(200, {
-                "status": "ok", "service": "EASE", "version": "2.0.0",
-                "capabilities": ["simulate", "compare", "sensitivity"],
+                "status": "ok", "service": "EASE", "version": "2.1.0",
+                "capabilities": ["simulate", "compare", "sensitivity", "scenarios"],
             })
+            return
+        if request_path == "/api/scenarios":
+            try:
+                query = parse_qs(parsed_url.query, keep_blank_values=True, strict_parsing=False)
+                if set(query) - {"q", "limit", "offset"} or any(len(values) != 1 for values in query.values()):
+                    raise ValueError("Use only one q, limit, and offset query parameter.")
+                limit = int(query.get("limit", ["25"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                result = self.scenario_store.list(
+                    query=query.get("q", [""])[0], limit=limit, offset=offset,
+                )
+            except (ValueError, TypeError) as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            self._send_json(200, result)
+            return
+        scenario_match = re.fullmatch(r"/api/scenarios/([1-9][0-9]{0,9})", request_path)
+        if scenario_match:
+            record = self.scenario_store.get(int(scenario_match.group(1)))
+            if record is None:
+                self._send_json(404, {"error": "Saved scenario not found."})
+            else:
+                self._send_json(200, {"scenario": record})
             return
         if request_path.startswith("/api/"):
             self._send_json(404, {"error": "API endpoint not found."})
@@ -161,47 +201,57 @@ class EASERequestHandler(BaseHTTPRequestHandler):
             cache_control=cache,
         )
 
-    def do_POST(self) -> None:
-        route = urlsplit(self.path).path
-        supported_routes = {
-            "/api/simulate", "/api/compare", "/api/sensitivity",
-        }
-        if route not in supported_routes:
-            self._send_json(404, {"error": "API endpoint not found."})
-            return
+    def _read_json_body(self) -> Any:
         content_type = self.headers.get("Content-Type", "")
         if content_type.split(";", 1)[0].strip().lower() != "application/json":
-            self._send_json(415, {"error": "Content-Type must be application/json."})
-            return
+            raise RequestBodyError(415, "Content-Type must be application/json.")
         if self.headers.get("Transfer-Encoding") is not None:
-            self._send_json(400, {"error": "Transfer-Encoding is not supported."})
-            return
+            raise RequestBodyError(400, "Transfer-Encoding is not supported.")
         content_lengths = self.headers.get_all("Content-Length", [])
         if (
             len(content_lengths) != 1
             or not content_lengths[0].isascii()
             or not content_lengths[0].isdecimal()
         ):
-            self._send_json(400, {"error": "Exactly one valid Content-Length header is required."})
-            return
+            raise RequestBodyError(400, "Exactly one valid Content-Length header is required.")
         if len(content_lengths[0]) > len(str(MAX_REQUEST_BYTES)):
-            self._send_json(413, {"error": "Request body exceeds the 64 KiB limit."})
-            return
+            raise RequestBodyError(413, "Request body exceeds the 64 KiB limit.")
         content_length = int(content_lengths[0])
         if content_length < 1:
-            self._send_json(400, {"error": "Request body must not be empty."})
-            return
+            raise RequestBodyError(400, "Request body must not be empty.")
         if content_length > MAX_REQUEST_BYTES:
-            self._send_json(413, {"error": "Request body exceeds the 64 KiB limit."})
-            return
+            raise RequestBodyError(413, "Request body exceeds the 64 KiB limit.")
 
+        raw_body = self.rfile.read(content_length)
+        if len(raw_body) != content_length:
+            raise RequestBodyError(400, "Request body ended before Content-Length bytes were received.")
         try:
-            raw_body = self.rfile.read(content_length)
-            payload = json.loads(
+            return json.loads(
                 raw_body.decode("utf-8"),
                 object_pairs_hook=_unique_json_object,
                 parse_constant=_reject_json_constant,
             )
+        except UnicodeDecodeError as exc:
+            raise RequestBodyError(400, "Request body must be UTF-8 JSON.") from exc
+        except json.JSONDecodeError as exc:
+            raise RequestBodyError(400, "Request body contains invalid JSON.") from exc
+        except ValueError as exc:
+            raise RequestBodyError(400, str(exc)) from exc
+
+    def _send_body_error(self, error: RequestBodyError) -> None:
+        self._send_json(error.status, {"error": str(error)})
+
+    def do_POST(self) -> None:
+        route = urlsplit(self.path).path
+        supported_routes = {
+            "/api/simulate", "/api/compare", "/api/sensitivity", "/api/scenarios",
+        }
+        if route not in supported_routes:
+            self._send_json(404, {"error": "API endpoint not found."})
+            return
+
+        try:
+            payload = self._read_json_body()
             if route == "/api/simulate":
                 if isinstance(payload, dict) and "scenario" in payload:
                     if set(payload) != {"scenario"}:
@@ -212,7 +262,7 @@ class EASERequestHandler(BaseHTTPRequestHandler):
                 if not isinstance(payload, dict) or set(payload) != {"scenarios"}:
                     raise ScenarioError("Comparison request must contain only scenarios.")
                 result = compare_scenarios(payload["scenarios"])
-            else:
+            elif route == "/api/sensitivity":
                 if not isinstance(payload, dict) or set(payload) != {
                     "scenario", "parameter", "values"
                 }:
@@ -222,11 +272,23 @@ class EASERequestHandler(BaseHTTPRequestHandler):
                 result = sensitivity_analysis(
                     payload["scenario"], payload["parameter"], payload["values"]
                 )
-        except UnicodeDecodeError:
-            self._send_json(400, {"error": "Request body must be UTF-8 JSON."})
-            return
-        except json.JSONDecodeError:
-            self._send_json(400, {"error": "Request body contains invalid JSON."})
+            else:
+                if (
+                    not isinstance(payload, dict)
+                    or not {"name", "scenario"} <= set(payload)
+                    or set(payload) - {"name", "notes", "scenario"}
+                ):
+                    raise ScenarioError(
+                        "Saved scenario request must contain name, scenario, and optional notes."
+                    )
+                scenario = Scenario.from_mapping(payload["scenario"])
+                record = self.scenario_store.create(
+                    payload["name"], payload.get("notes", ""), scenario.to_dict()
+                )
+                self._send_json(201, {"scenario": record})
+                return
+        except RequestBodyError as exc:
+            self._send_body_error(exc)
             return
         except ScenarioError as exc:
             self._send_json(400, {"error": str(exc)})
@@ -240,6 +302,52 @@ class EASERequestHandler(BaseHTTPRequestHandler):
             return
         self._send_json(200, result)
 
+    def do_PUT(self) -> None:
+        request_path = urlsplit(self.path).path
+        match = re.fullmatch(r"/api/scenarios/([1-9][0-9]{0,9})", request_path)
+        if not match:
+            self._send_json(404, {"error": "API endpoint not found."})
+            return
+        try:
+            payload = self._read_json_body()
+            if (
+                not isinstance(payload, dict)
+                or not {"name", "scenario"} <= set(payload)
+                or set(payload) - {"name", "notes", "scenario"}
+            ):
+                raise ScenarioError(
+                    "Saved scenario update must contain name, scenario, and optional notes."
+                )
+            scenario = Scenario.from_mapping(payload["scenario"])
+            record = self.scenario_store.update(
+                int(match.group(1)), payload["name"], payload.get("notes", ""),
+                scenario.to_dict(),
+            )
+        except RequestBodyError as exc:
+            self._send_body_error(exc)
+            return
+        except ScenarioError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        except (ValueError, TypeError) as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        if record is None:
+            self._send_json(404, {"error": "Saved scenario not found."})
+        else:
+            self._send_json(200, {"scenario": record})
+
+    def do_DELETE(self) -> None:
+        request_path = urlsplit(self.path).path
+        match = re.fullmatch(r"/api/scenarios/([1-9][0-9]{0,9})", request_path)
+        if not match:
+            self._send_json(404, {"error": "API endpoint not found."})
+            return
+        if not self.scenario_store.delete(int(match.group(1))):
+            self._send_json(404, {"error": "Saved scenario not found."})
+            return
+        self._send_bytes(204, b"", "application/json; charset=utf-8")
+
     def do_OPTIONS(self) -> None:
         self._send_bytes(204, b"", "text/plain; charset=utf-8")
 
@@ -250,9 +358,13 @@ class EASERequestHandler(BaseHTTPRequestHandler):
 def create_server(
     host: str = "127.0.0.1", port: int = 8000,
     web_root: Path = DEFAULT_WEB_ROOT, *, max_workers: int = MAX_WORKERS,
+    database_path: str | Path | None = None,
 ) -> ThreadingHTTPServer:
-    """Create a bounded HTTP server; the caller controls its lifecycle."""
-    handler = partial(EASERequestHandler, web_root=web_root)
+    """Create a bounded HTTP server with a persistent scenario library."""
+    store = ScenarioStore(database_path or DEFAULT_DATABASE_PATH)
+    handler = partial(
+        EASERequestHandler, web_root=web_root, scenario_store=store,
+    )
     return BoundedThreadingHTTPServer((host, port), handler, max_workers=max_workers)
 
 
