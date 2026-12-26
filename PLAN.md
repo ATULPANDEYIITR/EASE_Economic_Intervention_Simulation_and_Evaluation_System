@@ -35,6 +35,18 @@ Deliver a reproducible economic intervention scenario engine for comparing a hou
 - [x] Add validation, model, API, targeting, and boundary regression tests.
 - [ ] Confirm the latest v2 CI run completes successfully on the final documentation commit.
 
+## EASE 2.1 app-level development
+
+- [x] Add a SQLite-backed named scenario library using only the Python standard library.
+- [x] Add versioned schema initialization, transactional writes, indexed ordering, search, and bounded pagination.
+- [x] Expose saved-scenario create/list/read/update/delete APIs with strict request validation.
+- [x] Add dashboard workflows to save, load, update, copy, search, paginate, and delete scenarios.
+- [x] Add Docker Compose deployment with persistent named volume, read-only root filesystem, dropped capabilities, and loopback-only port publishing.
+- [x] Add SQLite online-backup guidance and deployment operations documentation.
+- [x] Extend CI to verify saved-scenario data survives a container restart.
+- [ ] Confirm the complete EASE 2.1 CI matrix and container persistence workflow pass on the final PR head.
+- [ ] Complete an authenticated multi-user deployment design before any public internet exposure.
+
 ## Prioritized milestones
 
 1. **Preservation and baseline:** retain the initial commit, inventory repository contents, and document baseline smoke checks.
