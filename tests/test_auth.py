@@ -1,6 +1,7 @@
 import tempfile
 import sqlite3
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ease.auth import (
@@ -67,6 +68,18 @@ class AuthServiceTests(unittest.TestCase):
             self.auth.get_session(token)["user"]["username"], "session-user",
         )
         self.auth.revoke_session(token)
+        self.assertIsNone(self.auth.get_session(token))
+
+
+    def test_expired_session_is_rejected(self):
+        user = self.auth.create_user("expired-session", "ExpiredSession#2026", "analyst")
+        token, _, _ = self.auth.create_session(user["id"])
+        expired_at = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(timespec="seconds")
+        with sqlite3.connect(self.store.database_path) as connection:
+            connection.execute(
+                "UPDATE user_sessions SET expires_at = ? WHERE user_id = ?",
+                (expired_at, user["id"]),
+            )
         self.assertIsNone(self.auth.get_session(token))
 
     def test_disabling_user_invalidates_existing_sessions(self):
